@@ -9,10 +9,10 @@ import (
 )
 
 // #region int
-func ExampleHasInt() {
-	carried := ergo.HasInt(9007199254740991) // 2^53 - 1, the largest integer every edition holds exactly
-	past := ergo.HasInt(1 << 53)             // past the ceiling, where a double can't tell one integer from the next
-	checked := ergo.CheckInt(1344230277300)  // passes an integer through, or panics because the caller handed it something that isn't one
+func ExampleIsInt() {
+	carried := ergo.IsInt(9007199254740991) // 2^53 - 1, the largest integer every edition holds exactly
+	past := ergo.IsInt(1 << 53)             // past the ceiling, where a double can't tell one integer from the next
+	checked := ergo.CheckInt(1344230277300) // passes an integer through, or panics because the caller handed it something that isn't one
 	fmt.Println(carried, past, checked)
 	// Output: true false 1344230277300
 }
@@ -22,7 +22,7 @@ func ExampleHasInt() {
 // #region text
 func ExampleTrim() {
 	name := ergo.Trim("  Alice  ")  // whitespace off both ends, by Unicode's list in every edition
-	blank := ergo.HasText("   ")    // nothing there but whitespace
+	blank := ergo.IsText("   ")     // nothing there but whitespace
 	c := ergo.Cut("key=value", "=") // found, with "key" before the tag and "value" after it
 	note := ergo.Deindent(`
 		line one
@@ -71,7 +71,7 @@ func ExampleTickToText() {
 	text := ergo.TickToText(t)       // "2012aug6.0517.57300", as short as the moment allows
 	iso := ergo.TickToISO(t)         // "2012-08-06T05:17:57.300Z", always 24 characters
 	back, _ := ergo.TextToTick(text) // each form reads back to exactly t, and refuses any text its writer wouldn't produce
-	asked := ergo.HasTick(-1)        // false: ask about a number from outside, like a clock or a file's modified time, before handing it to a function that takes a tick
+	asked := ergo.IsTick(-1)         // false: ask about a number from outside, like a clock or a file's modified time, before handing it to a function that takes a tick
 	fmt.Println(text, iso, back == t, asked)
 	// Output: 2012aug6.0517.57300 2012-08-06T05:17:57.300Z true false
 }
@@ -92,10 +92,10 @@ func ExampleSayTick() {
 
 // #region tag
 func ExampleTag() {
-	t := ergo.Tag()                     // a new tag, like "AgKxru95C7jFp5iPuK9O7": 21 letters and numerals from the operating system's random source
-	valid := ergo.HasTag(t)             // true
-	invalid := ergo.HasTag("not a tag") // false
-	same := ergo.CheckTag(t)            // returns t, or panics because the caller handed it something that isn't a tag
+	t := ergo.Tag()                    // a new tag, like "AgKxru95C7jFp5iPuK9O7": 21 letters and numerals from the operating system's random source
+	valid := ergo.IsTag(t)             // true
+	invalid := ergo.IsTag("not a tag") // false
+	same := ergo.CheckTag(t)           // returns t, or panics because the caller handed it something that isn't a tag
 	fmt.Println(len(t), valid, invalid, same == t)
 	// Output: 21 true false true
 }

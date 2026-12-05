@@ -13,16 +13,16 @@ import {blake3 as nobleBlake3} from '@noble/hashes/blake3.js'
 //
 
 /*
-An integer in ergo is one every edition holds exactly: a whole number from -(2^53 - 1) through 2^53 - 1, JavaScript's safe range. Past it, a double can't tell one integer from the next, so a number that crossed from Rust or Go into a page could quietly change. hasInt asks whether a value is one, and asking never throws, so a number from outside can be asked about first; checkInt is the guard that enforces the same answer.
+An integer in ergo is one every edition holds exactly: a whole number from -(2^53 - 1) through 2^53 - 1, JavaScript's safe range. Past it, a double can't tell one integer from the next, so a number that crossed from Rust or Go into a page could quietly change. isInt asks whether a value is one, and asking never throws, so a number from outside can be asked about first; checkInt is the guard that enforces the same answer.
 */
 
 // true if i is an integer every edition holds exactly, a whole number from -(2^53 - 1) through 2^53 - 1; never throws, so a number from outside can be asked about first
-export function hasInt(i) {
+export function isInt(i) {
 	return Number.isSafeInteger(i)
 }
 // a guard: pass an integer through, or throw because the caller handed us something that isn't one
 export function checkInt(i) {
-	if (!hasInt(i)) throw new Error(`not an integer: ${i}`)
+	if (!isInt(i)) throw new Error(`not an integer: ${i}`)
 	return i
 }
 
@@ -34,20 +34,20 @@ export function checkInt(i) {
 //
 
 /*
-A string is a type, and text is a string that holds something. hasString asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. hasText asks about what's inside: a string with at least one character that isn't whitespace, so "a" and " a " are text, while "", " ", and a tab and a newline aren't.
+A string is a type, and text is a string that holds something. isString asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. isText asks about what's inside: a string with at least one character that isn't whitespace, so "a" and " a " are text, while "", " ", and a tab and a newline aren't.
 
-Whitespace means one thing everywhere in ergo: the 25 characters on Unicode's White_Space list, and trim takes them off both ends of a string. Each platform's own trim keeps a list of its own. JavaScript's differs from Unicode's at exactly two characters of the 1,112,064: it trims the byte order mark, U+FEFF, which Unicode doesn't call whitespace, and keeps the next line control, U+0085, which Unicode does. Python's strip also trims the four separator controls, U+001C through U+001F, and Rust's trim and Go's TrimSpace follow Unicode's list already. So ergo uses Unicode's list in every edition, and trim, hasText, and deindent agree everywhere about what whitespace is.
+Whitespace means one thing everywhere in ergo: the 25 characters on Unicode's White_Space list, and trim takes them off both ends of a string. Each platform's own trim keeps a list of its own. JavaScript's differs from Unicode's at exactly two characters of the 1,112,064: it trims the byte order mark, U+FEFF, which Unicode doesn't call whitespace, and keeps the next line control, U+0085, which Unicode does. Python's strip also trims the four separator controls, U+001C through U+001F, and Rust's trim and Go's TrimSpace follow Unicode's list already. So ergo uses Unicode's list in every edition, and trim, isText, and deindent agree everywhere about what whitespace is.
 
 The two characters are worth knowing by name. Next line is a line break from IBM's mainframes, whose EBCDIC text ends each line with it, and Unicode gave it a place so that text could come over and go back. Nobody types it, and a browser never makes it. Its usual accident is the byte 0x85, the ellipsis in Windows-1252, read as Latin-1 instead, and browsers read anything labeled Latin-1 as Windows-1252. So it turns up only in old data, from a mainframe or from server code that decodes with a true Latin-1. The byte order mark is common. It sits invisibly at the very start of a file to say how the file is encoded, and Excel's CSV export and older Windows tools write one. The web platform drops it whenever it decodes text, in fetch, TextDecoder, and a File's text, but Node's readFileSync and Buffer's toString keep it, and so does a Data, so that bytes and text round-trip exactly. A server that reads an uploaded spreadsheet's bytes and splits its first line finds the mark in front of the first column's name, and ergo's trim leaves it there, where JavaScript's own would have taken it off by accident. So code that reads files from people should take off a leading byte order mark on purpose.
 */
 
 // true if s is a string, blank and whitespace included; never throws
-export function hasString(s) {
+export function isString(s) {
 	return typeof s == 'string'
 }
 // a guard: pass a string through, or throw because the caller handed us something else
 export function checkString(s) {
-	if (!hasString(s)) throw new Error(`not a string: ${s}`)
+	if (!isString(s)) throw new Error(`not a string: ${s}`)
 	return s
 }
 
@@ -92,12 +92,12 @@ export function checkString(s) {
 /*************************/
 
 // true if s is text: a string with at least one character that isn't whitespace, so " a " is text and " " isn't; never throws
-export function hasText(s) {
-	return hasString(s) && trim(s).length > 0
+export function isText(s) {
+	return isString(s) && trim(s).length > 0
 }
 // a guard: pass the text through, or throw because the caller handed us a string that's blank or just whitespace, or something that isn't a string at all
 export function checkText(s) {
-	if (!hasText(s)) throw new Error(`not text: ${JSON.stringify(s)}`)
+	if (!isText(s)) throw new Error(`not text: ${JSON.stringify(s)}`)
 	return s // pass the text through
 }
 
@@ -161,7 +161,7 @@ export function cutAfterLast(s, tag) {
 }
 // a guard: pass a tag to cut at through, or throw because it's blank or not a string; whitespace is fine
 function _checkCutTag(tag) {
-	if (!(hasString(tag) && tag.length > 0)) throw new Error(`not a tag to cut at: ${JSON.stringify(tag)}`)
+	if (!(isString(tag) && tag.length > 0)) throw new Error(`not a tag to cut at: ${JSON.stringify(tag)}`)
 	return tag
 }
 
@@ -214,7 +214,7 @@ export const Size = /*#__PURE__*/ Object.freeze({
 // each 1024 of the one before, labeled the everyday way; bytes come before these, and are the one unit that pluralizes
 const sizeUnits = [' KB', ' MB', ' GB', ' TB', ' PB', ' EB', ' ZB', ' YB']
 
-// say a count of bytes in four digits or less with a unit, like "1 byte", "2 bytes", or "117 MB"; n is a count, a whole number zero or more within the integer ceiling, and anything else throws, so ask hasInt(n) && n >= 0 first about a number from outside; the count rounds down
+// say a count of bytes in four digits or less with a unit, like "1 byte", "2 bytes", or "117 MB"; n is a count, a whole number zero or more within the integer ceiling, and anything else throws, so ask isInt(n) && n >= 0 first about a number from outside; the count rounds down
 export function saySize4(n) {
 	_checkCount(n) // a fraction of a byte, or a negative count, is a bug in the caller, which should have made it whole
 	if (n <= 9999) return `${n} byte${n == 1 ? '' : 's'}` // at most four digits of bytes, so say bytes; singular only for exactly one
@@ -256,7 +256,7 @@ A plural, whole or short, comes out singular for exactly 1, in the case it was w
 
 Units that come out zero at the start drop away, along with the text after them, so a template ready to say days can count up a task half an hour old: "#d #h #m #.##s" says "32m 55.45s", never "0d 0h 32m 55.45s". From the first unit that isn't zero, everything stays. A zero between two others stays, so a day and a second is "1 day 0 hours 0 minutes 1 second" rather than "1 day 1 second". And the smallest unit a template names is the precision it asks for, so it always shows, even on an exact amount: "#m #s" says "1m 0s" for exactly a minute. If every unit is zero, the last and smallest one says so, like "0 minutes".
 
-A unit only counts right after a #, so words and numbers around the tags pass through as they are: "about # days ago" says "about 3 days ago", and the d in "and" is only a letter. Only those exact spellings count, so a mix like hOURS is the tag h and then text, the way #hiring is. Whatever isn't a tag is written as it is, with no escaping and nothing refused, so a broken template writes text that's only wrong. The span is what must be right: a number of milliseconds within the integer ceiling, and anything else throws. A fraction of a millisecond, like the one performance.now() carries, drops away toward zero, so the sign stays with the size; nothing reads this text back, so there's no exactness to keep. That means the say functions take a number like 1.5 that hasInt refuses, since an integer to carry has no fraction; to ask first about a span that might have one, ask hasInt about Math.trunc of it. A negative span says its size with a minus sign in front of everything, like "-2 hours 5 minutes", unless what it says is zero.
+A unit only counts right after a #, so words and numbers around the tags pass through as they are: "about # days ago" says "about 3 days ago", and the d in "and" is only a letter. Only those exact spellings count, so a mix like hOURS is the tag h and then text, the way #hiring is. Whatever isn't a tag is written as it is, with no escaping and nothing refused, so a broken template writes text that's only wrong. The span is what must be right: a number of milliseconds within the integer ceiling, and anything else throws. A fraction of a millisecond, like the one performance.now() carries, drops away toward zero, so the sign stays with the size; nothing reads this text back, so there's no exactness to keep. That means the say functions take a number like 1.5 that isInt refuses, since an integer to carry has no fraction; to ask first about a span that might have one, ask isInt about Math.trunc of it. A negative span says its size with a minus sign in front of everything, like "-2 hours 5 minutes", unless what it says is zero.
 */
 
 // each unit's words, whole and short, to the name of the unit in Time, each longer word before its prefixes, since the first that matches wins; a template writes each in lowercase, title case, or all capitals
@@ -356,10 +356,10 @@ function _durationWord(letters) {
 	}
 	return false
 }
-// the whole milliseconds of a span a say function was handed, its fraction dropped toward zero so the sign stays with the size, or throw because it isn't a number within the integer ceiling; so a say function takes 1.5, which hasInt refuses, and hasInt(Math.trunc(span)) is the question to ask first
+// the whole milliseconds of a span a say function was handed, its fraction dropped toward zero so the sign stays with the size, or throw because it isn't a number within the integer ceiling; so a say function takes 1.5, which isInt refuses, and isInt(Math.trunc(span)) is the question to ask first
 function _wholeSpan(span) {
 	let whole = Math.trunc(span) // Math.trunc turns text or a boolean into a number, so the typeof check below is what refuses those
-	if (typeof span != 'number' || !hasInt(whole)) throw new Error(`not a span of milliseconds: ${span}`)
+	if (typeof span != 'number' || !isInt(whole)) throw new Error(`not a span of milliseconds: ${span}`)
 	return whole
 }
 // a guard: pass a template through, or throw because it isn't text; sayDuration and sayTick refuse nothing else about one
@@ -422,7 +422,7 @@ A tick is an integer count of milliseconds since the start of 1970, the way Date
 
 Each form reads back to exactly the tick that wrote it, and reads nothing else. A reader accepts the text its writer produces and refuses everything else, from a missing millisecond digit to "1990feb1" where the writer would say "1990feb". The last check in each reader is the round trip itself: parse the text, write the tick, and require the same text. That's what keeps every text one to one with its tick.
 
-Every function that takes a tick throws on a number that isn't one, because a caller handing it one has a bug. A number from outside, like a system clock or a file's modified time, isn't the caller's to vouch for, so hasTick asks about it first, and asking never fails; once hasTick says yes, nothing here throws on that tick. checkTick is the guard that enforces the same answer, and it's the gate every function here goes through.
+Every function that takes a tick throws on a number that isn't one, because a caller handing it one has a bug. A number from outside, like a system clock or a file's modified time, isn't the caller's to vouch for, so isTick asks about it first, and asking never fails; once isTick says yes, nothing here throws on that tick. checkTick is the guard that enforces the same answer, and it's the gate every function here goes through.
 */
 
 const lastTick = 253402300799999 // the last millisecond of 9999, which keeps a year at four digits in every edition
@@ -455,12 +455,12 @@ export const dayNames = /*#__PURE__*/ Object.freeze([
 const isoPattern = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})\.([0-9]{3})Z$/ // the one shape of the iso form
 
 // true if t is a tick, an integer from zero through the last millisecond of 9999; never throws, so a number from outside can be asked about first
-export function hasTick(t) {
+export function isTick(t) {
 	return Number.isSafeInteger(t) && t >= 0 && t <= lastTick
 }
 // a guard: pass a tick through, or throw because the caller handed us something that isn't one
 export function checkTick(t) {
-	if (!hasTick(t)) throw new Error(`not a tick: ${t}`)
+	if (!isTick(t)) throw new Error(`not a tick: ${t}`)
 	return t
 }
 // true if s is made of numerals 0 through 9 and nothing else
@@ -562,7 +562,7 @@ The two cases also keep the calendar and the clock apart on the page, so in "YYY
 
 The template is read once, left to right, taking the longest tag at each position, and whatever isn't a tag is written as it is. There's no escaping, so "YYYYY" writes the year and then a Y, like "2026Y". Each value goes straight to the output and is never read again, so a value can't make a tag: the A in AUG is only a letter. Words don't belong in a template, since a single M, D, t, A, or a is a tag, and so is a doubled mm or ss. Say the date with a small template, and put what it writes into the sentence, page, or log line around it.
 
-A fraction of a millisecond, like the one performance.timeOrigin + performance.now() carries, drops away, down to the millisecond the moment falls in; nothing reads this text back, so there's no exactness to keep. That means sayTick takes a number like 1.5 that hasTick refuses, since a tick is a whole number; to ask first about one that might have a fraction, ask hasTick about Math.floor of it.
+A fraction of a millisecond, like the one performance.timeOrigin + performance.now() carries, drops away, down to the millisecond the moment falls in; nothing reads this text back, so there's no exactness to keep. That means sayTick takes a number like 1.5 that isTick refuses, since a tick is a whole number; to ask first about one that might have a fraction, ask isTick about Math.floor of it.
 
 Some things are left out on purpose. There's no reader, since the two forms above are for reading. There's no two-digit year. There are no time zones: sayTick writes the fields of the tick it's given as they fall in UTC, and works the same for a moment anywhere on earth. Keep times in UTC, and if a person should see their own wall clock, shift the tick by their offset at the very end, just before saying it. And there's no localization: the names are English, the same everywhere, and a page that wants its reader's language can hand the tick to the browser's Intl.
 */
@@ -576,10 +576,10 @@ export function sayTick(t, template) {
 	_checkTemplate(template)
 	return template.replace(sayTags, tag => _sayTag(d, tag)) // one pass over the template; each value goes to the output and is never read again
 }
-// the whole millisecond a say function was handed, its fraction dropped down to the millisecond the moment falls in, or throw because that isn't a tick; so sayTick takes 1.5, which hasTick refuses, and hasTick(Math.floor(t)) is the question to ask first
+// the whole millisecond a say function was handed, its fraction dropped down to the millisecond the moment falls in, or throw because that isn't a tick; so sayTick takes 1.5, which isTick refuses, and isTick(Math.floor(t)) is the question to ask first
 function _wholeTick(t) {
 	let whole = Math.floor(t)
-	if (typeof t != 'number' || !hasTick(whole)) throw new Error(`not a tick: ${t}`)
+	if (typeof t != 'number' || !isTick(whole)) throw new Error(`not a tick: ${t}`)
 	return whole
 }
 // the text for one tag, from the moment in d as it falls in utc
@@ -650,13 +650,13 @@ export function Tag() {
 }
 
 // true if s is exactly 21 letters and numerals
-export function hasTag(s) {
+export function isTag(s) {
 	return typeof s == 'string' && s.length == tagLength && /^[0-9A-Za-z]+$/.test(s)
 }
 
 // a guard: pass a tag through, or throw because the caller handed us something that isn't one
 export function checkTag(s) {
-	if (!hasTag(s)) throw new Error(`not a tag: ${JSON.stringify(s)}`)
+	if (!isTag(s)) throw new Error(`not a tag: ${JSON.stringify(s)}`)
 	return s
 }
 
@@ -783,9 +783,9 @@ function _checkClip(size, start, end) {
 		throw new Error(`not a clip of ${size} bytes: ${start} to ${end}`)
 	}
 }
-// n is a count, zero or more within the integer ceiling: hasInt(n) && n >= 0, the question a caller asks first
+// n is a count, zero or more within the integer ceiling: isInt(n) && n >= 0, the question a caller asks first
 function _checkCount(n) {
-	if (!(hasInt(n) && n >= 0)) throw new Error(`not a count: ${n}`)
+	if (!(isInt(n) && n >= 0)) throw new Error(`not a count: ${n}`)
 	return n
 }
 
@@ -1405,12 +1405,12 @@ Rules for designing an outline that you're going to use in your application:
 */
 
 // true if s is a name an outline can have: lowercase letters and numerals, or blank; never throws, so a name from outside can be asked about first
-export function hasOutlineName(s) {
-	return hasString(s) && /^[a-z0-9]*$/.test(s)
+export function isOutlineName(s) {
+	return isString(s) && /^[a-z0-9]*$/.test(s)
 }
 // a guard: pass an outline name through, or throw because it has a character outside a-z and 0-9, or isn't a string at all
 export function checkOutlineName(s) {
-	if (!hasOutlineName(s)) throw new Error(`not an outline name: ${JSON.stringify(s)}`)
+	if (!isOutlineName(s)) throw new Error(`not an outline name: ${JSON.stringify(s)}`)
 	return s
 }
 // the limits a reader holds an outline to unless a caller passes others: ceilings far past any outline's intended use, and far below what a system can bear, so a reader taking bytes or text from a peer it doesn't trust is safe as it comes, and a caller with a use of its own sets its own
@@ -1481,7 +1481,7 @@ class _Outline {
 
 	// get the outline at index i in contents
 	get(i) {
-		if (!(hasInt(i) && i >= 0 && i < this.#contents.length)) {
+		if (!(isInt(i) && i >= 0 && i < this.#contents.length)) {
 			throw new Error(`no outline ${i} in ${this.#contents.length}`)
 		}
 		return this.#contents[i]
@@ -1580,7 +1580,7 @@ export function textToOutline(s, limits) {
 	let lines = s
 		.split('\n')
 		.map(line => line.endsWith('\r') ? line.slice(0, -1) : line)
-		.filter(line => hasText(line) && !/^[ \t]*#/.test(line)) // accept both \r\n and \n line endings, skip blank lines, and lines that are only a comment, at any indent
+		.filter(line => isText(line) && !/^[ \t]*#/.test(line)) // accept both \r\n and \n line endings, skip blank lines, and lines that are only a comment, at any indent
 	if (lines.length == 0) throw new Error(`no outline in ${JSON.stringify(s)}`)
 
 	// first pass: parse each line into {o, indent}, where indent is the count of leading spaces or tabs
@@ -1883,7 +1883,7 @@ export function spanDecode(data, offset) {
 }
 // a size as a span's bytes, at most 4
 function _spanEncode(n) {
-	if (!(hasInt(n) && n >= 0 && n < 0x10000000)) throw new Error(`not a size a span can hold: ${n}`) // max 268,435,455 (~256 MB)
+	if (!(isInt(n) && n >= 0 && n < 0x10000000)) throw new Error(`not a size a span can hold: ${n}`) // max 268,435,455 (~256 MB)
 	let bytes = []
 	do {
 		let b = n & 0x7f // take the lowest 7 bits

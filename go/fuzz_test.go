@@ -79,12 +79,12 @@ func TestFuzzTag(t *testing.T) {
 	stop := time.Now().Add(time.Duration(seconds * float64(time.Second)))
 	count := 0
 	for time.Now().Before(stop) {
-		if tag := ergo.Tag(); !ergo.HasTag(tag) {
+		if tag := ergo.Tag(); !ergo.IsTag(tag) {
 			t.Fatalf("%q is not a tag", tag)
 		}
 		count++
 	}
-	t.Logf("go made %d tags in %g seconds, %.0f a second, each checked with HasTag", count, seconds, float64(count)/seconds)
+	t.Logf("go made %d tags in %g seconds, %.0f a second, each checked with IsTag", count, seconds, float64(count)/seconds)
 }
 
 // TestFuzzHash runs each hash as fast as this edition can, on one mebibyte of random bytes again and again, and once a piece at a time to check it agrees.

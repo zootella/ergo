@@ -1,10 +1,10 @@
 """ergo, short for ergonomic: simple helper functions, the same in JavaScript, Python, Rust, and Go.
 
 # region int
->>> from zootella.ergo import has_int, check_int
->>> has_int(9007199254740991)  # 2^53 - 1, the largest integer every edition holds exactly
+>>> from zootella.ergo import is_int, check_int
+>>> is_int(9007199254740991)  # 2^53 - 1, the largest integer every edition holds exactly
 True
->>> has_int(2**53)  # past the ceiling, where a double can't tell one integer from the next
+>>> is_int(2**53)  # past the ceiling, where a double can't tell one integer from the next
 False
 >>> check_int(1344230277300)  # passes an integer through, or raises because the caller handed it something that isn't one
 1344230277300
@@ -12,10 +12,10 @@ False
 # endregion int
 
 # region text
->>> from zootella.ergo import cut, deindent, has_text, trim
+>>> from zootella.ergo import cut, deindent, is_text, trim
 >>> trim("  Alice  ")  # whitespace off both ends, by unicode's list in every edition
 'Alice'
->>> has_text("   ")  # nothing there but whitespace
+>>> is_text("   ")  # nothing there but whitespace
 False
 >>> cut("key=value", "=")
 Cut(found=True, before='key', tag='=', after='value')
@@ -57,7 +57,7 @@ line one
 # endregion sayduration
 
 # region tick
->>> from zootella.ergo import tick_to_text, text_to_tick, tick_to_iso, iso_to_tick, has_tick
+>>> from zootella.ergo import tick_to_text, text_to_tick, tick_to_iso, iso_to_tick, is_tick
 >>> t = 1344230277300  # a tick: milliseconds since 1970; this one is the Curiosity landing
 >>> tick_to_text(t)  # as short as the moment allows
 '2012aug6.0517.57300'
@@ -65,7 +65,7 @@ line one
 '2012-08-06T05:17:57.300Z'
 >>> text_to_tick("2012aug6.0517.57300") == t == iso_to_tick("2012-08-06T05:17:57.300Z")  # each form reads back exactly
 True
->>> has_tick(-1)  # ask about a number from outside, like a clock or a file's modified time, before handing it to a function that takes a tick
+>>> is_tick(-1)  # ask about a number from outside, like a clock or a file's modified time, before handing it to a function that takes a tick
 False
 
 # endregion tick
@@ -83,11 +83,11 @@ False
 # endregion saytick
 
 # region tag
->>> from zootella.ergo import tag, has_tag, check_tag
+>>> from zootella.ergo import tag, is_tag, check_tag
 >>> t = tag()  # a new tag, like "AgKxru95C7jFp5iPuK9O7": 21 letters and numerals from the operating system's random source
->>> has_tag(t)
+>>> is_tag(t)
 True
->>> has_tag("not a tag")
+>>> is_tag("not a tag")
 False
 >>> check_tag(t) == t  # returns t, or raises because the caller handed it something that isn't a tag
 True
@@ -186,13 +186,13 @@ from blake3 import blake3 as _blake3
 
 # int
 
-# An integer in ergo is one every edition holds exactly: a whole number from -(2^53 - 1) through 2^53 - 1, JavaScript's safe range. Past it, a double can't tell one integer from the next, so a number that crossed from Rust or Go into a page could quietly change. has_int asks whether a value is one, and asking never raises, so a number from outside can be asked about first; check_int is the guard that enforces the same answer.
+# An integer in ergo is one every edition holds exactly: a whole number from -(2^53 - 1) through 2^53 - 1, JavaScript's safe range. Past it, a double can't tell one integer from the next, so a number that crossed from Rust or Go into a page could quietly change. is_int asks whether a value is one, and asking never raises, so a number from outside can be asked about first; check_int is the guard that enforces the same answer.
 
 # the largest integer a double holds along with every integer below it
 _int_ceiling = 2**53 - 1
 
 
-def has_int(i: object) -> bool:
+def is_int(i: object) -> bool:
     """True if i is an integer every edition holds exactly, a whole number from -(2^53 - 1) through 2^53 - 1; never raises, so a number from outside can be asked about first."""
     # a bool is an int in python, and never an integer here
     return (
@@ -204,16 +204,16 @@ def has_int(i: object) -> bool:
 
 def check_int(i: int) -> int:
     """A guard: pass an integer through, or raise because the caller handed us something that isn't one."""
-    if not has_int(i):
+    if not is_int(i):
         raise ValueError(f"not an integer: {i!r}")
     return i
 
 
 # text
 
-# A string is a type, and text is a string that holds something. has_string asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. has_text asks about what's inside: a string with at least one character that isn't whitespace, so "a" and " a " are text, while "", " ", and a tab and a newline aren't.
+# A string is a type, and text is a string that holds something. is_string asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. is_text asks about what's inside: a string with at least one character that isn't whitespace, so "a" and " a " are text, while "", " ", and a tab and a newline aren't.
 #
-# Whitespace means one thing everywhere in ergo: the 25 characters on Unicode's White_Space list, and trim takes them off both ends of a string. Each platform's own trim keeps a list of its own. JavaScript's differs from Unicode's at exactly two characters of the 1,112,064: it trims the byte order mark, U+FEFF, which Unicode doesn't call whitespace, and keeps the next line control, U+0085, which Unicode does. Python's strip also trims the four separator controls, U+001C through U+001F, and Rust's trim and Go's TrimSpace follow Unicode's list already. So ergo uses Unicode's list in every edition, and trim, has_text, and deindent agree everywhere about what whitespace is.
+# Whitespace means one thing everywhere in ergo: the 25 characters on Unicode's White_Space list, and trim takes them off both ends of a string. Each platform's own trim keeps a list of its own. JavaScript's differs from Unicode's at exactly two characters of the 1,112,064: it trims the byte order mark, U+FEFF, which Unicode doesn't call whitespace, and keeps the next line control, U+0085, which Unicode does. Python's strip also trims the four separator controls, U+001C through U+001F, and Rust's trim and Go's TrimSpace follow Unicode's list already. So ergo uses Unicode's list in every edition, and trim, is_text, and deindent agree everywhere about what whitespace is.
 #
 # The two characters are worth knowing by name. Next line is a line break from IBM's mainframes, whose EBCDIC text ends each line with it, and Unicode gave it a place so that text could come over and go back. Nobody types it, and a browser never makes it. Its usual accident is the byte 0x85, the ellipsis in Windows-1252, read as Latin-1 instead, and browsers read anything labeled Latin-1 as Windows-1252. So it turns up only in old data, from a mainframe or from server code that decodes with a true Latin-1, like Python's own latin-1 codec. The byte order mark is common. It sits invisibly at the very start of a file to say how the file is encoded, and Excel's CSV export and older Windows tools write one. The web platform drops it whenever it decodes text, in fetch, TextDecoder, and a File's text, but Python's open with an encoding of utf-8 and bytes' decode keep it, unless asked for utf-8-sig, and so does a Data, so that bytes and text round-trip exactly. A server that reads an uploaded spreadsheet's bytes and splits its first line finds the mark in front of the first column's name, and trim leaves it there, as Python's own strip does. So code that reads files from people should take off a leading byte order mark on purpose.
 
@@ -237,14 +237,14 @@ _whitespace = "".join(
 )
 
 
-def has_string(s: object) -> bool:
+def is_string(s: object) -> bool:
     """True if s is a string, blank and whitespace included; never raises."""
     return isinstance(s, str)
 
 
 def check_string(s: str) -> str:
     """A guard: pass a string through, or raise because the caller handed us something else."""
-    if not has_string(s):
+    if not is_string(s):
         raise ValueError(f"not a string: {s!r}")
     return s
 
@@ -288,14 +288,14 @@ def check_string(s: str) -> str:
 # /*************************/
 
 
-def has_text(s: object) -> bool:
+def is_text(s: object) -> bool:
     """True if s is text: a string with at least one character that isn't whitespace, so " a " is text and " " isn't; never raises."""
-    return has_string(s) and len(trim(s)) > 0
+    return is_string(s) and len(trim(s)) > 0
 
 
 def check_text(s: str) -> str:
     """A guard: pass the text through, or raise because the caller handed us a string that's blank or just whitespace, or something that isn't a string at all."""
-    if not has_text(s):
+    if not is_text(s):
         raise ValueError(f"not text: {s!r}")
     return s  # pass the text through
 
@@ -370,7 +370,7 @@ def cut_after_last(s: str, tag: str) -> str:
 
 def _check_cut_tag(tag: str) -> str:
     """A guard: pass a tag to cut at through, or raise because it's blank or not a string; whitespace is fine."""
-    if not (has_string(tag) and len(tag) > 0):
+    if not (is_string(tag) and len(tag) > 0):
         raise ValueError(f"not a tag to cut at: {tag!r}")
     return tag
 
@@ -422,7 +422,7 @@ _size_units = [" KB", " MB", " GB", " TB", " PB", " EB", " ZB", " YB"]
 def say_size4(n: int) -> str:
     """Say a count of bytes in four digits or less with a unit, like "1 byte", "2 bytes", or "117 MB". The count rounds down.
 
-    n is a count, a whole number zero or more within the integer ceiling, and anything else raises ValueError, so ask has_int(n) and n >= 0 first about a number from outside.
+    n is a count, a whole number zero or more within the integer ceiling, and anything else raises ValueError, so ask is_int(n) and n >= 0 first about a number from outside.
     """
     # a fraction of a byte, or a negative count, is a bug in the caller, which should have made it whole
     _check_count(n)
@@ -463,7 +463,7 @@ class Time:
 #
 # Units that come out zero at the start drop away, along with the text after them, so a template ready to say days can count up a task half an hour old: "#d #h #m #.##s" says "32m 55.45s", never "0d 0h 32m 55.45s". From the first unit that isn't zero, everything stays. A zero between two others stays, so a day and a second is "1 day 0 hours 0 minutes 1 second" rather than "1 day 1 second". And the smallest unit a template names is the precision it asks for, so it always shows, even on an exact amount: "#m #s" says "1m 0s" for exactly a minute. If every unit is zero, the last and smallest one says so, like "0 minutes".
 #
-# A unit only counts right after a #, so words and numbers around the tags pass through as they are: "about # days ago" says "about 3 days ago", and the d in "and" is only a letter. Only those exact spellings count, so a mix like hOURS is the tag h and then text, the way #hiring is. Whatever isn't a tag is written as it is, with no escaping and nothing refused, so a broken template writes text that's only wrong. The span is what must be right: a number of milliseconds within the integer ceiling, and anything else raises. A fraction of a millisecond, like the one time.time() * 1000 carries, drops away toward zero, so the sign stays with the size; nothing reads this text back, so there's no exactness to keep. That means the say functions take a number like 1.5 that has_int refuses, since an integer to carry has no fraction; to ask first about a span that might have one, ask has_int about math.trunc of it. A negative span says its size with a minus sign in front of everything, like "-2 hours 5 minutes", unless what it says is zero.
+# A unit only counts right after a #, so words and numbers around the tags pass through as they are: "about # days ago" says "about 3 days ago", and the d in "and" is only a letter. Only those exact spellings count, so a mix like hOURS is the tag h and then text, the way #hiring is. Whatever isn't a tag is written as it is, with no escaping and nothing refused, so a broken template writes text that's only wrong. The span is what must be right: a number of milliseconds within the integer ceiling, and anything else raises. A fraction of a millisecond, like the one time.time() * 1000 carries, drops away toward zero, so the sign stays with the size; nothing reads this text back, so there's no exactness to keep. That means the say functions take a number like 1.5 that is_int refuses, since an integer to carry has no fraction; to ask first about a span that might have one, ask is_int about math.trunc of it. A negative span says its size with a minus sign in front of everything, like "-2 hours 5 minutes", unless what it says is zero.
 
 # each unit's words, whole and short, to the size of the unit in milliseconds, which is also how the code tells units apart; each longer word comes before its prefixes, since the first that matches wins, and a template writes each in lowercase, title case, or all capitals
 _duration_units = {
@@ -588,7 +588,7 @@ def _duration_word(letters: str) -> tuple[str, int] | None:
 
 
 def _whole_span(span: object) -> int:
-    """The whole milliseconds of a span a say function was handed, its fraction dropped toward zero so the sign stays with the size, or raise because it isn't a number within the integer ceiling; so a say function takes 1.5, which has_int refuses, and has_int(math.trunc(span)) is the question to ask first."""
+    """The whole milliseconds of a span a say function was handed, its fraction dropped toward zero so the sign stays with the size, or raise because it isn't a number within the integer ceiling; so a say function takes 1.5, which is_int refuses, and is_int(math.trunc(span)) is the question to ask first."""
     # a bool is an int in python, and never a span
     if isinstance(span, bool) or not isinstance(span, int | float):
         raise TypeError(f"not a span of milliseconds: {span!r}")
@@ -596,7 +596,7 @@ def _whole_span(span: object) -> int:
     # only a float has a fraction to drop, or can be infinite or not a number
     if isinstance(span, float):
         whole = math.trunc(span) if math.isfinite(span) else None
-    if not has_int(whole):
+    if not is_int(whole):
         raise ValueError(f"not a span of milliseconds: {span!r}")
     return whole
 
@@ -665,7 +665,7 @@ def say_time_race(span: float) -> str:
 #
 # Each form reads back to exactly the tick that wrote it, and reads nothing else. A reader accepts the text its writer produces and refuses everything else, from a missing millisecond digit to "1990feb1" where the writer would say "1990feb". The last check in each reader is the round trip itself: parse the text, write the tick, and require the same text. That's what keeps every text one to one with its tick.
 #
-# Every function that takes a tick raises on a number that isn't one, because a caller handing it one has a bug. A number from outside, like a system clock or a file's modified time, isn't the caller's to vouch for, so has_tick asks about it first, and asking never raises; once has_tick says yes, nothing here raises on that tick. check_tick is the guard that enforces the same answer, and it's the gate every function here goes through.
+# Every function that takes a tick raises on a number that isn't one, because a caller handing it one has a bug. A number from outside, like a system clock or a file's modified time, isn't the caller's to vouch for, so is_tick asks about it first, and asking never raises; once is_tick says yes, nothing here raises on that tick. check_tick is the guard that enforces the same answer, and it's the gate every function here goes through.
 
 _last_tick = 253402300799999  # the last millisecond of 9999, which keeps a year at four digits in every edition
 _epoch = datetime(1970, 1, 1, tzinfo=UTC)  # tick zero
@@ -703,7 +703,7 @@ _iso_pattern = re.compile(
 _numerals_pattern = re.compile(r"[0-9]+")
 
 
-def has_tick(t: object) -> bool:
+def is_tick(t: object) -> bool:
     """True if t is a tick, an integer from zero through the last millisecond of 9999; never raises, so a number from outside can be asked about first."""
     # a bool is an int in python, and never a tick
     return isinstance(t, int) and not isinstance(t, bool) and 0 <= t <= _last_tick
@@ -711,7 +711,7 @@ def has_tick(t: object) -> bool:
 
 def check_tick(t: int) -> int:
     """A guard: pass a tick through, or raise because the caller handed us something that isn't one."""
-    if not has_tick(t):
+    if not is_tick(t):
         raise ValueError(f"not a tick: {t!r}")
     return t
 
@@ -841,7 +841,7 @@ def _parse_text(s: str) -> int | None:
 #
 # The template is read once, left to right, taking the longest tag at each position, and whatever isn't a tag is written as it is. There's no escaping, so "YYYYY" writes the year and then a Y, like "2026Y". Each value goes straight to the output and is never read again, so a value can't make a tag: the A in AUG is only a letter. Words don't belong in a template, since a single M, D, t, A, or a is a tag, and so is a doubled mm or ss. Say the date with a small template, and put what it writes into the sentence, page, or log line around it.
 #
-# A fraction of a millisecond, like the one time.time() * 1000 carries, drops away, down to the millisecond the moment falls in; nothing reads this text back, so there's no exactness to keep. That means say_tick takes a number like 1.5 that has_tick refuses, since a tick is a whole number; to ask first about one that might have a fraction, ask has_tick about math.floor of it.
+# A fraction of a millisecond, like the one time.time() * 1000 carries, drops away, down to the millisecond the moment falls in; nothing reads this text back, so there's no exactness to keep. That means say_tick takes a number like 1.5 that is_tick refuses, since a tick is a whole number; to ask first about one that might have a fraction, ask is_tick about math.floor of it.
 #
 # Some things are left out on purpose. There's no reader, since the two forms above are for reading. There's no two-digit year. There are no time zones: say_tick writes the fields of the tick it's given as they fall in UTC, and works the same for a moment anywhere on earth. Keep times in UTC, and if a person should see their own wall clock, shift the tick by their offset at the very end, just before saying it. And there's no localization: the names are English, the same everywhere, and a page that wants its reader's language can hand the tick to the browser's Intl.
 
@@ -860,7 +860,7 @@ def say_tick(t: float, template: str) -> str:
 
 
 def _whole_tick(t: object) -> int:
-    """The whole millisecond a say function was handed, its fraction dropped down to the millisecond the moment falls in, or raise because that isn't a tick; so say_tick takes 1.5, which has_tick refuses, and has_tick(math.floor(t)) is the question to ask first."""
+    """The whole millisecond a say function was handed, its fraction dropped down to the millisecond the moment falls in, or raise because that isn't a tick; so say_tick takes 1.5, which is_tick refuses, and is_tick(math.floor(t)) is the question to ask first."""
     # a bool is an int in python, and never a tick
     if isinstance(t, bool) or not isinstance(t, int | float):
         raise TypeError(f"not a tick: {t!r}")
@@ -868,7 +868,7 @@ def _whole_tick(t: object) -> int:
     # only a float has a fraction to drop, or can be infinite or not a number
     if isinstance(t, float):
         whole = math.floor(t) if math.isfinite(t) else None
-    if not has_tick(whole):
+    if not is_tick(whole):
         raise ValueError(f"not a tick: {t!r}")
     return whole
 
@@ -965,7 +965,7 @@ def tag() -> str:
                 return tag
 
 
-def has_tag(s: object) -> bool:
+def is_tag(s: object) -> bool:
     """True if s is exactly 21 letters and numerals."""
     # fullmatch rather than match with $, which would accept a trailing newline
     return (
@@ -977,7 +977,7 @@ def has_tag(s: object) -> bool:
 
 def check_tag(s: str) -> str:
     """A guard: pass a tag through, or raise because the caller handed us something that isn't one."""
-    if not has_tag(s):
+    if not is_tag(s):
         raise ValueError(f"not a tag: {s!r}")
     return s
 
@@ -1126,7 +1126,7 @@ def _check_data(d: object) -> Data:
 
 def _check_count(n: object) -> int:
     """A guard: pass a count through, zero or more within the integer ceiling, or raise; a bool is an int in python, and never a count."""
-    # has_int(n) and n >= 0, the question a caller asks first, written out here since a call in python costs more than the question
+    # is_int(n) and n >= 0, the question a caller asks first, written out here since a call in python costs more than the question
     if not (isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= _int_ceiling):
         raise ValueError(f"not a count: {n!r}")
     return n
@@ -1702,15 +1702,15 @@ def hash_stream(
 _outline_name_pattern = re.compile(r"[a-z0-9]*")
 
 
-def has_outline_name(s: object) -> bool:
+def is_outline_name(s: object) -> bool:
     """True if s is a name an outline can have: lowercase letters and numerals, or blank; never raises, so a name from outside can be asked about first."""
     # fullmatch rather than match with $, which would accept a trailing newline
-    return has_string(s) and _outline_name_pattern.fullmatch(s) is not None
+    return is_string(s) and _outline_name_pattern.fullmatch(s) is not None
 
 
 def check_outline_name(s: str) -> str:
     """A guard: pass an outline name through, or raise because it has a character outside a-z and 0-9, or isn't a string at all."""
-    if not has_outline_name(s):
+    if not is_outline_name(s):
         raise ValueError(f"not an outline name: {s!r}")
     return s
 
@@ -1783,7 +1783,7 @@ class Outline:
         return self._name
 
     def set_name(self, k: str | None) -> None:
-        """Set this outline's name, where None and blank are no name; raises ValueError if k isn't a name, which has_outline_name asks first."""
+        """Set this outline's name, where None and blank are no name; raises ValueError if k isn't a name, which is_outline_name asks first."""
         # normalizing and validating through the shared helper
         self._name = _blank_or_name(k)
 
@@ -1926,9 +1926,7 @@ def text_to_outline(s: str, limits: OutlineLimits = OUTLINE_LIMITS) -> Outline:
     # accept both \r\n and \n line endings, splitting at the line feed alone rather than with splitlines, which would also break at the other line endings unicode knows
     lines = [line.removesuffix("\r") for line in s.split("\n")]
     # skip blank lines, and lines that are only a comment, at any indent
-    lines = [
-        line for line in lines if has_text(line) and not re.match(r"[ \t]*#", line)
-    ]
+    lines = [line for line in lines if is_text(line) and not re.match(r"[ \t]*#", line)]
     if not lines:
         raise ValueError(f"no outline in {s!r}")
 
@@ -2322,7 +2320,7 @@ def span_decode(data: Data, offset: int) -> Span:
 
 def _span_encode(n: int) -> bytes:
     """A size as a span's bytes, at most 4."""
-    # has_int(n) and n >= 0 and under the cap, written out the way _check_count is; max 268,435,455 (~256 MB)
+    # is_int(n) and n >= 0 and under the cap, written out the way _check_count is; max 268,435,455 (~256 MB)
     if not (isinstance(n, int) and not isinstance(n, bool) and 0 <= n < 0x10000000):
         raise ValueError(f"not a size a span can hold: {n!r}")
     b = bytearray()

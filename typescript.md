@@ -1,6 +1,6 @@
 # typescript, the good parts
 
-Notes from November 2026 on one question: can a JavaScript project that stays away from TypeScript, for its ceremony and brittleness, still let TypeScript in for one job? That job is a few granular types, made as brands, that remember a guard already passed. The answer turned out to be no. Brands get partway: one check where a value is made, no re-checks past it, and a forgotten check caught before the code runs. But a type never runs, so past the checker the protection is gone, where the guard at the top of a function protects every call from anywhere. So ergo keeps its has and check pairs, and code built on it keeps its guards. These notes record the question, the research behind it, the design that was tried, an experiment that shows where it stops, what does deliver the wish, and the decision. parse-dont-validate.md is the neighbor: it follows refinement types and the newtype pattern through all four of ergo's languages. This file stays in JavaScript and asks how far TypeScript can be let in without taking over.
+Notes from November 2026 on one question: can a JavaScript project that stays away from TypeScript, for its ceremony and brittleness, still let TypeScript in for one job? That job is a few granular types, made as brands, that remember a guard already passed. The answer turned out to be no. Brands get partway: one check where a value is made, no re-checks past it, and a forgotten check caught before the code runs. But a type never runs, so past the checker the protection is gone, where the guard at the top of a function protects every call from anywhere. So ergo keeps its `is` and `check` pairs, and code built on it keeps its guards. These notes record the question, the research behind it, the design that was tried, an experiment that shows where it stops, what does deliver the wish, and the decision. parse-dont-validate.md is the neighbor: it follows refinement types and the newtype pattern through all four of ergo's languages. This file stays in JavaScript and asks how far TypeScript can be let in without taking over.
 
 The title borrows from Douglas Crockford's _JavaScript: The Good Parts_, from 2008, which taught a generation to use a language by choosing a subset of it. No TypeScript book has that title. But TypeScript has now been king long enough to ask Crockford's question of it: is this king good, and which parts of it are?
 
@@ -10,12 +10,12 @@ Could a full stack JavaScript web app, designed and scaffolded from scratch toda
 
 The types in question were four:
 
-- **Text**: a string that trimming wouldn't change or empty. "hello" is Text, and "", " ", and " hello" aren't. That's stricter than ergo's hasText today, which takes " hello" as text, since it asks only for something besides whitespace.
-- **Int**: an integer every edition of ergo holds exactly, a whole number within plus or minus 2^53 - 1, which is what hasInt asks.
+- **Text**: a string that trimming wouldn't change or empty. "hello" is Text, and "", " ", and " hello" aren't. That's stricter than ergo's isText today, which takes " hello" as text, since it asks only for something besides whitespace.
+- **Int**: an integer every edition of ergo holds exactly, a whole number within plus or minus 2^53 - 1, which is what isInt asks.
 - **Min0**: an Int that's zero or more, like a count.
 - **Min1**: an Int that's one or more, like a quantity someone asked for.
 
-Min0 and Min1 are icarus's `minInt(i, m)` given names. ergo split that function into hasInt and an inline `n >= 0` (icarus-migration.md has the change), and the brands would bring the minimum back as two named kinds of value.
+Min0 and Min1 are icarus's `minInt(i, m)` given names. ergo split that function into isInt and an inline `n >= 0` (icarus-migration.md has the change), and the brands would bring the minimum back as two named kinds of value.
 
 The motivation is the guard pattern in quad-style.md, as it lives in the application ergo grew out of. A Nuxt endpoint receives a post from a page and runs a first sanity check on what arrived. That check doesn't prove the request makes sense for this user and this state; more specific checks come later. But it catches mistakes, and it's the first line of defense against abuse. So the tops of functions at the boundaries are lined with guards: checkText appears more than fifty times in the application, and its check functions together about 130 times. The wish was to mark a parameter as Text instead. The value would get checked once, where it arrives, and every function past that point would know without asking again.
 
@@ -147,7 +147,7 @@ Four corrections follow from that:
 
 - **Nothing is marked inside the value.** At runtime a Text is the same plain string it always was. A string is a primitive, so there's nowhere to put a flag: no property, and it can't go in a WeakSet. The approval exists only in the checker's picture of the code, before the code runs. A deeper function doesn't look at its value and see that it's approved; it contains no check at all. It's safe because the checker proved, ahead of time, that every call to it passes something that went through the check.
 - **A typed parameter runs nothing.** `function save(name: Text)` causes no work at runtime, and the colon isn't shorthand for a call to checkText. The program still calls checkText, once, at the boundary. The type makes it a compile error to call save with anything that didn't come through that call, so the gain isn't that a check runs automatically. The gain is that no one can forget the one check.
-- **A type can't throw.** No type can refuse a blank the moment someone tries to put one in, because types don't run. What a brand can do is make the one function that throws impossible to skip: the only door into Text is checkText, or hasText in an `if`, and that door is the one that throws. A language feature that really does check on every assignment exists in Ada, whose `Dynamic_Predicate` parse-dont-validate.md describes, and TypeScript is deliberately not that.
+- **A type can't throw.** No type can refuse a blank the moment someone tries to put one in, because types don't run. What a brand can do is make the one function that throws impossible to skip: the only door into Text is checkText, or isText in an `if`, and that door is the one that throws. A language feature that really does check on every assignment exists in Ada, whose `Dynamic_Predicate` parse-dont-validate.md describes, and TypeScript is deliberately not that.
 - **It saves lines and mistakes, not CPU.** Checking a string again was never expensive, and since a string can't change once it's checked, checking again is always correct, just repeated. The saving is that the preambles disappear and a forgotten one becomes an error.
 
 So there are three ways to guard a value, and they differ in what runs:
@@ -156,22 +156,22 @@ So there are three ways to guard a value, and they differ in what runs:
 2. **A brand:** checkText runs once, at the boundary, and nothing runs past it. That's less work than today, and no memory at all, since the value stays the same string, with `+`, `===`, Map keys, and JSON working as they always have.
 3. **A wrapper object,** like Data: the check runs once, when the object is made, and the object carries proof at runtime. That costs memory, about 82 bytes for each one, and the value stops being a string. parse-dont-validate.md has those costs.
 
-Erasable syntax is aligned with all this, not opposed to it. The checks that matter, like whether text is blank or a number is whole, are runtime checks, and they stay ordinary JavaScript that someone wrote. Erasable syntax only means TypeScript adds claims about them and never code of its own. The opposite, TypeScript's non-erasable features like enums, doesn't run checks either; those features just generate ordinary code. No TypeScript setting would run hasText. What TypeScript can't do is answer "is this string blank?", which is why an earlier look at TypeScript, from the angle of checking values, came up empty. What it can do is answer "has this string already been checked?", but only while the checker reads the code, never while it runs, and that difference is what the rest of these notes come down to.
+Erasable syntax is aligned with all this, not opposed to it. The checks that matter, like whether text is blank or a number is whole, are runtime checks, and they stay ordinary JavaScript that someone wrote. Erasable syntax only means TypeScript adds claims about them and never code of its own. The opposite, TypeScript's non-erasable features like enums, doesn't run checks either; those features just generate ordinary code. No TypeScript setting would run isText. What TypeScript can't do is answer "is this string blank?", which is why an earlier look at TypeScript, from the angle of checking values, came up empty. What it can do is answer "has this string already been checked?", but only while the checker reads the code, never while it runs, and that difference is what the rest of these notes come down to.
 
 ## The design that was tried
 
 The design kept the runtime checks and the claims about them in separate files, with a few rules for the app that used them.
 
-**The runtime half was the guards, in plain JavaScript.** ergo.js would have stayed exactly as it is, with a has that asks and a check that enforces for each kind of value. Each check would have kept its own runtime guard, since a plain JavaScript caller can hand it anything. ergo's public functions are a boundary.
+**The runtime half was the guards, in plain JavaScript.** ergo.js would have stayed exactly as it is, with an `is` that asks and a check that enforces for each kind of value. Each check would have kept its own runtime guard, since a plain JavaScript caller can hand it anything. ergo's public functions are a boundary.
 
-**The claims half was a hand-written `ergo.d.ts` beside ergo.js,** the one construction.md plans. It declared the four brands and said what each has and check promises:
+**The claims half was a hand-written `ergo.d.ts` beside ergo.js,** the one construction.md plans. It declared the four brands and said what each `is` and `check` promises:
 
 ```ts
-export function hasText(s: unknown): s is Text //after it says true, the checker knows s is Text
+export function isText(s: unknown): s is Text //after it says true, the checker knows s is Text
 export function checkText(s: unknown): Text //answers the same value with its brand, or throws
 ```
 
-TypeScript has names for these. A has written this way is a _type guard_, which tutorials call `isText`. A check that returns its value with the brand is a _smart constructor_, which tutorials call `toText` or `makeText`. A third form, the _assertion function_, `assertText(s: unknown): asserts s is Text`, narrows a variable in place, but can't return a value too. So ergo's passthrough check fit the smart constructor, and the pattern turned out to have a slot for exactly the pair ergo had already invented.
+TypeScript has names for these. An `is` written this way is a _type guard_, which tutorials name the same way, `isText`. A check that returns its value with the brand is a _smart constructor_, which tutorials call `toText` or `makeText`. A third form, the _assertion function_, `assertText(s: unknown): asserts s is Text`, narrows a variable in place, but can't return a value too. So ergo's passthrough check fit the smart constructor, and the pattern turned out to have a slot for exactly the pair ergo had already invented.
 
 **The app wrote .ts files with erasable syntax only.** Node runs them directly, erasing the types with no build step, and in the browser, the bundler a framework already has, Vite in Nuxt, strips them the same way. The app wrote types in exactly two places:
 
@@ -226,7 +226,7 @@ That second block is the whole story in miniature. `saveNote` as it runs has no 
 
 ## The experiment
 
-A throwaway script, built outside the repository in November 2026, sends the same values down two paths. The branded path is a door that checks a post's title and count, and five functions past it that take Text and Min1 and check nothing. The plain path is the same five functions with ergo's preamble at the top of each, the way ergo and the code built on it are written. guards.js holds the four has and check pairs in plain JavaScript, with a counter of how many checks run; guards.d.ts holds the four brands and their signatures; and brand-rule.js holds the lint rule. Node runs it, TypeScript 6 checks it, and ESLint runs the rule.
+A throwaway script, built outside the repository in November 2026, sends the same values down two paths. The branded path is a door that checks a post's title and count, and five functions past it that take Text and Min1 and check nothing. The plain path is the same five functions with ergo's preamble at the top of each, the way ergo and the code built on it are written. guards.js holds the four `is` and `check` pairs in plain JavaScript, with a counter of how many checks run; guards.d.ts holds the four brands and their signatures; and brand-rule.js holds the lint rule. Node runs it, TypeScript 6 checks it, and ESLint runs the rule.
 
 What brands got:
 
@@ -285,7 +285,7 @@ What they cost was more:
 
 ## The decision
 
-ergo keeps hasInt and checkInt, hasText and checkText, and the rest of its guard pairs, in plain JavaScript. Code built on ergo keeps its preambles at the tops of the functions that need them.
+ergo keeps isInt and checkInt, isText and checkText, and the rest of its guard pairs, in plain JavaScript. Code built on ergo keeps its preambles at the tops of the functions that need them.
 
 The reason fits in a sentence. A preamble protects every call, at runtime, from any caller, whatever process surrounds the code, while a brand protects only the calls a checker has seen, and only if nothing runs without it. Brands would have traded the one line at the top of a function for a check at every place a value is made, a lint rule of ergo's own, a policy against casts, and a build process strict enough to hold all of it together. In exchange, they'd have given one real gain: a forgotten check caught before it runs. The research gave no reason to pay that price. Types catch a minority of bugs in every study that measured, nothing shows that agents do better with TypeScript, and ergo's vectors test behavior, which no type can.
 
@@ -293,7 +293,7 @@ That's the answer quad-style.md already gave, now with reasons: guards at the tr
 
 ## Left open
 
-- **A stricter Text.** The rule these notes used, a string that trimming wouldn't change or empty, is clearer than the one ergo's hasText has today, which takes any string with something besides whitespace: one rule, no gray area. It doesn't need TypeScript; it's a guard like any other. Adopting it would mean changing hasText's meaning in all four editions, with new vectors, or adding a guard pair of its own. And a door would then trim text from people before checking it, since a form field like " Bob " would be refused.
+- **A stricter Text.** The rule these notes used, a string that trimming wouldn't change or empty, is clearer than the one ergo's isText has today, which takes any string with something besides whitespace: one rule, no gray area. It doesn't need TypeScript; it's a guard like any other. Adopting it would mean changing isText's meaning in all four editions, with new vectors, or adding a guard pair of its own. And a door would then trim text from people before checking it, since a form field like " Bob " would be refused.
 - **JSDoc wouldn't change this.** Types written in JSDoc comments are TypeScript's types, read by the same checker and erased the same way, so they have the same limit: a comment can't run a check either.
 - **ergo.d.ts is a separate question.** construction.md's plan for a hand-written ergo.d.ts, which would give editors completion and give TypeScript users ergo's signatures instead of `any`, is about the editors of the people who use ergo, not about checking values, and this study doesn't decide it.
 

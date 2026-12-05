@@ -18,16 +18,16 @@ func Call(name string, args []any) (result any, err error) {
 		}
 	}()
 	switch name {
-	case "hasInt":
-		return ergo.HasInt(integer(args, 0)), nil
+	case "isInt":
+		return ergo.IsInt(integer(args, 0)), nil
 	case "checkInt":
 		return ergo.CheckInt(integer(args, 0)), nil
-	case "hasString":
-		return ergo.HasString(text(args, 0)), nil
+	case "isString":
+		return ergo.IsString(text(args, 0)), nil
 	case "checkString":
 		return ergo.CheckString(text(args, 0)), nil
-	case "hasText":
-		return ergo.HasText(text(args, 0)), nil
+	case "isText":
+		return ergo.IsText(text(args, 0)), nil
 	case "checkText":
 		return ergo.CheckText(text(args, 0)), nil
 	case "trim":
@@ -81,8 +81,8 @@ func Call(name string, args []any) (result any, err error) {
 		return ergo.SayTimeRemainingCoarse(integer(args, 0)), nil
 	case "sayTimeRace":
 		return ergo.SayTimeRace(integer(args, 0)), nil
-	case "hasTick":
-		return ergo.HasTick(integer(args, 0)), nil
+	case "isTick":
+		return ergo.IsTick(integer(args, 0)), nil
 	case "checkTick":
 		return ergo.CheckTick(integer(args, 0)), nil
 	case "tickToText":
@@ -103,8 +103,8 @@ func Call(name string, args []any) (result any, err error) {
 		return ergo.TagLength, nil
 	case "Tag":
 		return ergo.Tag(), nil
-	case "hasTag":
-		return ergo.HasTag(text(args, 0)), nil
+	case "isTag":
+		return ergo.IsTag(text(args, 0)), nil
 	case "checkTag":
 		return ergo.CheckTag(text(args, 0)), nil
 	case "sha1":
@@ -170,8 +170,8 @@ func Call(name string, args []any) (result any, err error) {
 			return nil, err
 		}
 		return map[string]any{"tipHash": base16(hashes.TipHash), "pieceHash": base16(hashes.PieceHash)}, nil
-	case "hasOutlineName":
-		return ergo.HasOutlineName(text(args, 0)), nil
+	case "isOutlineName":
+		return ergo.IsOutlineName(text(args, 0)), nil
 	case "checkOutlineName":
 		return ergo.CheckOutlineName(text(args, 0)), nil
 	case "Outline":

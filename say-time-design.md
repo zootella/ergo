@@ -114,7 +114,7 @@ This was a real tension. A rule that guesses from position is the kind of clever
 
 ### Negative spans
 
-The first draft refused a negative span, which under ergo's rule would have needed a `has` of its own. The second let it through and put a minus sign in front of everything it wrote, which is simple and predictable. The third added one condition: the minus sign appears only in front of something that isn't zero, since `-0 minutes` reads as nonsense and `-just now` worse. The sign goes in front of words too, so `-about 3 hours ago` tells the caller to choose the template by the sign, like `in # hours` for a time still to come.
+The first draft refused a negative span, which under ergo's rule would have needed an `is` of its own. The second let it through and put a minus sign in front of everything it wrote, which is simple and predictable. The third added one condition: the minus sign appears only in front of something that isn't zero, since `-0 minutes` reads as nonsense and `-just now` worse. The sign goes in front of words too, so `-about 3 hours ago` tells the caller to choose the template by the sign, like `in # hours` for a time still to come.
 
 ### Three shortcuts, from 2013
 
@@ -130,9 +130,9 @@ Three of its other ideas stayed behind on purpose: thousands separators in big c
 
 ### What throws, and what doesn't
 
-Both functions share one stance. A caller's bug in the input throws: a tick that isn't one, a span that isn't a whole number within the integer ceiling, a template that isn't text. Anything wrong inside a template comes out as text that's only wrong, as well as the function can manage. ergo's rule says every refused value has a `has` that asks first: `hasTick` does that for `sayTick`, and the one refusal `sayDuration` has left is exactly `checkInt`, so `hasInt` asks first for spans, which need no predicate of their own. One wrinkle is kept on purpose. In JavaScript and Python, which can hand over a fraction of a millisecond, a say function drops it before it checks, so it takes 1.5, which `hasTick` and `hasInt` refuse. The question to ask first about such a number is the `has` of its whole part: `hasTick` of its floor, or `hasInt` of its truncation. It's the one place a say function accepts more than its `has` does, and it's fine because nothing reads the text back.
+Both functions share one stance. A caller's bug in the input throws: a tick that isn't one, a span that isn't a whole number within the integer ceiling, a template that isn't text. Anything wrong inside a template comes out as text that's only wrong, as well as the function can manage. ergo's rule says every refused value has an `is` that asks first: `isTick` does that for `sayTick`, and the one refusal `sayDuration` has left is exactly `checkInt`, so `isInt` asks first for spans, which need no predicate of their own. One wrinkle is kept on purpose. In JavaScript and Python, which can hand over a fraction of a millisecond, a say function drops it before it checks, so it takes 1.5, which `isTick` and `isInt` refuse. The question to ask first about such a number is the `is` of its whole part: `isTick` of its floor, or `isInt` of its truncation. It's the one place a say function accepts more than its `is` does, and it's fine because nothing reads the text back.
 
-`saySize4` takes the same stance without the wrinkle. A fraction of a millisecond is a clock's real precision, but a fraction of a byte is a mistake upstream, so it refuses any count that isn't a whole number zero or more within the ceiling, and `hasInt(n) && n >= 0` asks first. In Rust and Go it takes a u64 and a uint64, which can't hold a negative or a fraction, so the type does the refusing and nothing panics.
+`saySize4` takes the same stance without the wrinkle. A fraction of a millisecond is a clock's real precision, but a fraction of a byte is a mistake upstream, so it refuses any count that isn't a whole number zero or more within the ceiling, and `isInt(n) && n >= 0` asks first. In Rust and Go it takes a u64 and a uint64, which can't hold a negative or a fraction, so the type does the refusing and nothing panics.
 
 ## The smoke test
 

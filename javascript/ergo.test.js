@@ -1,10 +1,10 @@
 import {test, expect, describe, beforeAll, afterAll} from 'vitest'
 import {
-	hasInt,
+	isInt,
 	checkInt,
-	hasString,
+	isString,
 	checkString,
-	hasText,
+	isText,
 	checkText,
 	trim,
 	cut,
@@ -23,12 +23,12 @@ import {
 	textToTick,
 	tickToIso,
 	isoToTick,
-	hasTick,
+	isTick,
 	sayTick,
 	monthNames,
 	dayNames,
 	Tag,
-	hasTag,
+	isTag,
 	checkTag,
 	tagLength,
 	sha1,
@@ -43,7 +43,7 @@ import {
 	hashFile,
 	hashStream,
 	FujiHasher,
-	hasOutlineName,
+	isOutlineName,
 	checkOutlineName,
 	Outline,
 	textToOutline,
@@ -107,8 +107,8 @@ describe.skipIf(!javascriptChosen)('vectors, javascript in-process', () => {
 describe.skipIf(!javascriptChosen)('int', () => {
 	test('asks whether a number is an integer every edition holds exactly', () => {
 		// #region int
-		let carried = hasInt(9007199254740991) // true: 2^53 - 1, the largest integer every edition holds exactly
-		let past = hasInt(2 ** 53) // false: past the ceiling, where a double can't tell one integer from the next
+		let carried = isInt(9007199254740991) // true: 2^53 - 1, the largest integer every edition holds exactly
+		let past = isInt(2 ** 53) // false: past the ceiling, where a double can't tell one integer from the next
 		let checked = checkInt(1344230277300) // passes an integer through, or throws because the caller handed it something that isn't one
 		// #endregion int
 		expect([carried, past, checked]).toEqual([true, false, 1344230277300])
@@ -126,7 +126,7 @@ describe.skipIf(!javascriptChosen)('text', () => {
 	test('trims text, asks whether it holds anything, cuts it at a tag, and takes the indent off a multiline string', () => {
 		// #region text
 		let name = trim('  Alice  ') // "Alice": whitespace off both ends, by unicode's list in every edition
-		let blank = hasText('   ') // false: nothing there but whitespace
+		let blank = isText('   ') // false: nothing there but whitespace
 		let c = cut('key=value', '=') // found, with "key" before the tag and "value" after it
 		let note = deindent`
 			line one
@@ -139,23 +139,23 @@ describe.skipIf(!javascriptChosen)('text', () => {
 		expect(note).toBe('line one\n  line two\n')
 	})
 	test('asks whether a value is a string, and whether a string is text', () => {
-		expect(hasText('a')).toBe(true)
-		expect(hasText(' a ')).toBe(true) // something besides whitespace, wherever it sits
-		expect(hasText()).toBe(false) // nothing
-		expect(hasText('')).toBe(false) // empty string
-		expect(hasText(' ')).toBe(false) // just spaces
-		expect(hasText(7)).toBe(false) // non-string
-		expect(hasText('\t\r\n')).toBe(false) // nonprinting characters
+		expect(isText('a')).toBe(true)
+		expect(isText(' a ')).toBe(true) // something besides whitespace, wherever it sits
+		expect(isText()).toBe(false) // nothing
+		expect(isText('')).toBe(false) // empty string
+		expect(isText(' ')).toBe(false) // just spaces
+		expect(isText(7)).toBe(false) // non-string
+		expect(isText('\t\r\n')).toBe(false) // nonprinting characters
 
-		expect(hasString()).toBe(false)
-		expect(hasString(5)).toBe(false)
-		expect(hasString('')).toBe(true) // hasString requires a string, but blank is ok
-		expect(hasString(' ')).toBe(true)
-		expect(hasString('a')).toBe(true)
+		expect(isString()).toBe(false)
+		expect(isString(5)).toBe(false)
+		expect(isString('')).toBe(true) // isString requires a string, but blank is ok
+		expect(isString(' ')).toBe(true)
+		expect(isString('a')).toBe(true)
 
 		expect(checkText(' a ')).toBe(' a ') // each check passes its value through
 		expect(checkString('')).toBe('')
-		expect(() => checkText(' ')).toThrow() // hasText and checkText want a string that's not blank and not trimmable to blank
+		expect(() => checkText(' ')).toThrow() // isText and checkText want a string that's not blank and not trimmable to blank
 		expect(() => checkString(5)).toThrow()
 	})
 	test("trims by unicode's list of whitespace, which differs from javascript's own at exactly two characters", () => {
@@ -169,8 +169,8 @@ describe.skipIf(!javascriptChosen)('text', () => {
 		expect('a\u0085'.trim()).toBe('a\u0085')
 		expect(trim('\ufeffa')).toBe('\ufeffa') // javascript's trim takes off the byte order mark, which unicode doesn't call whitespace
 		expect('\ufeffa'.trim()).toBe('a')
-		expect(hasText('\ufeff')).toBe(true) // so a byte order mark alone is text
-		expect(hasText('\u0085')).toBe(false) // and a next line control alone isn't
+		expect(isText('\ufeff')).toBe(true) // so a byte order mark alone is text
+		expect(isText('\u0085')).toBe(false) // and a next line control alone isn't
 
 		let differ = [] // every character of the basic plane, where all 25 of unicode's whitespace characters live, trimmed both ways
 		for (let c = 0; c <= 0xffff; c++) {
@@ -450,7 +450,7 @@ describe.skipIf(!javascriptChosen)('Time', () => {
 		expect(sayDuration(-1500.9, '#.###s')).toBe('-1.500s') // toward zero, so the sign stays with the size
 		expect(sayDuration(-0.5, '#s')).toBe('0s') // and a negative that rounds to zero has no sign
 		expect(sayTimeRace(1234.5)).toBe(`0'01"234`)
-		expect(hasInt(1.5) || hasInt('5') || hasInt(NaN)).toBe(false) // hasInt is strict, since it asks about an integer to carry, not one to say
+		expect(isInt(1.5) || isInt('5') || isInt(NaN)).toBe(false) // isInt is strict, since it asks about an integer to carry, not one to say
 		expect(() => sayDuration('5', '# seconds')).toThrow() // text isn't a number
 		expect(() => sayDuration(NaN, '# seconds')).toThrow()
 		expect(() => sayDuration(Infinity, '# seconds')).toThrow()
@@ -474,7 +474,7 @@ describe.skipIf(!javascriptChosen)('tick', () => {
 		let text = tickToText(t) // "2012aug6.0517.57300", as short as the moment allows
 		let iso = tickToIso(t) // "2012-08-06T05:17:57.300Z", always 24 characters
 		let same = textToTick(text) == t && isoToTick(iso) == t // true: each form reads back to exactly t, and refuses any text its writer wouldn't produce
-		let asked = hasTick(-1) // false: ask about a number from outside, like a clock or a file's modified time, before handing it to a function that takes a tick
+		let asked = isTick(-1) // false: ask about a number from outside, like a clock or a file's modified time, before handing it to a function that takes a tick
 		// #endregion tick
 		expect(text).toBe('2012aug6.0517.57300')
 		expect(iso).toBe('2012-08-06T05:17:57.300Z')
@@ -573,8 +573,8 @@ describe.skipIf(!javascriptChosen)('Tag', () => {
 	test('makes a tag, and recognizes it', () => {
 		// #region tag
 		let t = Tag() // a new tag, like "AgKxru95C7jFp5iPuK9O7": 21 letters and numerals from the operating system's random source
-		let valid = hasTag(t) // true
-		let invalid = hasTag('not a tag') // false
+		let valid = isTag(t) // true
+		let invalid = isTag('not a tag') // false
 		let same = checkTag(t) // returns t, or throws because the caller handed it something that isn't a tag
 		// #endregion tag
 		expect(t.length).toBe(tagLength)
@@ -1051,13 +1051,13 @@ describe.skipIf(!javascriptChosen)('Outline', () => {
 		expect(() => spanDecode(Data({base16: '80'}), 0)).toThrow() // truncated: continuation bit set with no next byte
 		expect(() => spanDecode(Data({base16: '80808080'}), 0)).toThrow() // four continuation bytes and no end, past the 4-byte cap
 	})
-	test('names: has and check ask about a name from outside, and only undefined, null, and blank mean no name', () => {
-		expect(hasOutlineName('key1')).toBe(true)
-		expect(hasOutlineName('')).toBe(true) // blank is a name, the blank one
-		expect(hasOutlineName('Key1')).toBe(false)
-		expect(hasOutlineName('key 1')).toBe(false)
-		expect(hasOutlineName(5)).toBe(false)
-		expect(hasOutlineName(null)).toBe(false) // null isn't a name, though a lookup takes it to mean the blank one
+	test('names: is and check ask about a name from outside, and only undefined, null, and blank mean no name', () => {
+		expect(isOutlineName('key1')).toBe(true)
+		expect(isOutlineName('')).toBe(true) // blank is a name, the blank one
+		expect(isOutlineName('Key1')).toBe(false)
+		expect(isOutlineName('key 1')).toBe(false)
+		expect(isOutlineName(5)).toBe(false)
+		expect(isOutlineName(null)).toBe(false) // null isn't a name, though a lookup takes it to mean the blank one
 		expect(checkOutlineName('key1')).toBe('key1')
 		expect(() => checkOutlineName('Key1')).toThrow()
 
@@ -1333,8 +1333,8 @@ describe('editions', () => {
 				await expectRefused(e.sayTick(-0.5, 'YYYY'), name) // half a millisecond before 1970 is not a tick
 				await expectRefused(e.sayTick(true, 'YYYY'), name) // a boolean is not a number, though python's bool is an int
 				await expectRefused(e.sayDuration(true, '#s'), name)
-				expect(await e.hasInt(true), name).toBe(false)
-				expect(await e.hasInt(1.5), name).toBe(false) // hasInt stays strict, since it asks about an integer to carry, not one to say
+				expect(await e.isInt(true), name).toBe(false)
+				expect(await e.isInt(1.5), name).toBe(false) // isInt stays strict, since it asks about an integer to carry, not one to say
 				await expectRefused(e.saySize4(true), name) // and saySize4 refuses a boolean along with the fraction the vectors pin, since a fraction of a millisecond is a clock's real precision, while a fraction of a byte is a mistake
 			}
 		})
@@ -1345,8 +1345,8 @@ describe('editions', () => {
 		test('is refused one past it, either way', async () => {
 			let past = 2 ** 53
 			for (let [name, e] of Object.entries(editions)) {
-				expect(await e.hasInt(past), name).toBe(false)
-				expect(await e.hasInt(-past), name).toBe(false)
+				expect(await e.isInt(past), name).toBe(false)
+				expect(await e.isInt(-past), name).toBe(false)
 				await expectRefused(e.checkInt(past), name)
 				await expectRefused(e.checkInt(-past), name)
 				await expectRefused(e.sayDuration(past, '# seconds'), name)
@@ -1376,7 +1376,7 @@ describe('editions', () => {
 				let t = await m.Tag()
 				for (let [checker, c] of Object.entries(editions)) {
 					let pair = `${maker} made it, ${checker} checked it`
-					expect(await c.hasTag(t), pair).toBe(true)
+					expect(await c.isTag(t), pair).toBe(true)
 					expect(await c.checkTag(t), pair).toBe(t)
 				}
 			}
@@ -1636,12 +1636,12 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 			let count = 0
 			while (Date.now() < stop) {
 				let t = Tag()
-				if (!hasTag(t)) throw new Error(`${t} is not a tag`)
+				if (!isTag(t)) throw new Error(`${t} is not a tag`)
 				count++
 			}
 			let rate = Math.round(count / fuzzSeconds)
 			console.log(
-				`javascript alone made ${count} tags in ${fuzzSeconds} seconds, ${rate} a second, each checked with hasTag`,
+				`javascript alone made ${count} tags in ${fuzzSeconds} seconds, ${rate} a second, each checked with isTag`,
 			)
 		},
 		(fuzzSeconds + 60) * Time.second,
@@ -1944,7 +1944,7 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 					let tag = randomText(2) || 'a' // a tag of at least one character, which may or may not be in the text
 					let expected = {
 						trim: trim(s),
-						hasText: hasText(s),
+						isText: isText(s),
 						cut: cut(s, tag),
 						cutLast: cutLast(s, tag),
 						deindent: deindent([s]),
@@ -1952,7 +1952,7 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 					for (let [name, e] of Object.entries(editions)) {
 						let answer = {
 							trim: await e.trim(s),
-							hasText: await e.hasText(s),
+							isText: await e.isText(s),
 							cut: await e.cut(s, tag),
 							cutLast: await e.cutLast(s, tag),
 							deindent: await e.deindent(s),
@@ -1963,7 +1963,7 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 				}
 				let rate = Math.round(cycles / fuzzSeconds)
 				console.log(
-					`every edition fuzzed ${cycles} random texts through trim, hasText, cut, cutLast, and deindent in ${fuzzSeconds} seconds, ${rate} a second`,
+					`every edition fuzzed ${cycles} random texts through trim, isText, cut, cutLast, and deindent in ${fuzzSeconds} seconds, ${rate} a second`,
 				)
 			},
 			(fuzzSeconds + 60) * Time.second,

@@ -20,7 +20,7 @@ from zootella.ergo import (
     blake3,
     data_to_outline,
     data_to_quoted,
-    has_tag,
+    is_tag,
     iso_to_tick,
     say_tick,
     sha1,
@@ -85,10 +85,10 @@ def test_fuzz_tag() -> None:
     stop = time.perf_counter() + seconds
     count = 0
     while time.perf_counter() < stop:
-        assert has_tag(tag())
+        assert is_tag(tag())
         count += 1
     print(
-        f"\npython made {count} tags in {seconds:g} seconds, {round(count / seconds)} a second, each checked with has_tag"
+        f"\npython made {count} tags in {seconds:g} seconds, {round(count / seconds)} a second, each checked with is_tag"
     )
 
 

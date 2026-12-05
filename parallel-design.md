@@ -4,7 +4,7 @@ ergo is four editions of one library, so some of its design can't be settled one
 
 ## Errors
 
-quad-style.md settles the large shape of failure in ergo, and every edition follows it. A caller's bug fails loudly: a thrown Error in JavaScript, a raised exception in Python, a panic in Rust and Go. An ordinary answer is a value: a Result or an error in Rust and Go, where the language makes it one, while Python raises and JavaScript throws for now. Every kind of value a function refuses has a `has` to ask first. The shared vectors pin which calls refuse, in every edition, and nothing about how.
+quad-style.md settles the large shape of failure in ergo, and every edition follows it. A caller's bug fails loudly: a thrown Error in JavaScript, a raised exception in Python, a panic in Rust and Go. An ordinary answer is a value: a Result or an error in Rust and Go, where the language makes it one, while Python raises and JavaScript throws for now. Every kind of value a function refuses has an `is` to ask first. The shared vectors pin which calls refuse, in every edition, and nothing about how.
 
 Below that shape, the details have grown up function by function, and they don't yet agree. This section collects them, for a pass across the whole library rather than a fix in one family.
 

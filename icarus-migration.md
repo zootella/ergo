@@ -13,28 +13,24 @@ ergo's comments and documentation describe ergo as it is, and leave the differen
 
 ## int
 
-`checkInt` is the one to look at in every call site.
-
-- icarus's `checkInt(i, m)` takes a minimum, zero unless given, so `checkInt(-1)` throws there and `checkInt(n, 1)` refuses zero. ergo's `checkInt(i)` has no minimum. It passes any integer every edition holds exactly, negatives included, and ignores a second argument without a word. Where a call meant a count, write `if (!(hasInt(n) && n >= 0)) throw new Error(...)`, with the call's minimum in place of the zero.
-- `minInt(i, m)` becomes `hasInt(i) && i >= m`.
-- ergo's `checkInt` returns `i`, so it can wrap a value in place. icarus's returned nothing.
+- `isInt` and `checkInt` are the same: any integer JavaScript holds exactly, negatives included, and `checkInt` returns it.
+- ergo doesn't have icarus's two narrower ranges. `isInt0(n)` is `isInt(n) && n >= 0`, `isInt1(n)` is `isInt(n) && n >= 1`, and `checkInt0` and `checkInt1` are an `if` and a throw around those.
 
 ## text
 
-- `hasTextOrBlank` and `checkTextOrBlank` become `hasString` and `checkString`: any string, blank included.
-- `hasText` and `checkText` keep their meaning, a string with something besides whitespace, but whitespace is now Unicode's White_Space list rather than JavaScript's `trim`. The two differ at two characters. A byte order mark alone, `'\ufeff'`, is text in ergo and wasn't in icarus. The next line control alone, `'\u0085'`, was text in icarus and isn't in ergo.
+- `isString` and `checkString` are the same: any string, blank included.
+- `isText` and `checkText` are looser in ergo. icarus's refuse a string with whitespace at either end, so `' a '` isn't text there, and ergo's ask only for something besides whitespace, so it is. And whitespace is Unicode's White_Space list rather than JavaScript's `trim`. The two differ at two characters. A byte order mark alone, `'\ufeff'`, is text in ergo and wasn't in icarus. The next line control alone, `'\u0085'`, was text in icarus and isn't in ergo.
 - `trim(s)` is new, and differs from `s.trim()` at the same two characters: it keeps a byte order mark, and takes off U+0085.
-- **A byte order mark survives trim.** Code that reads a file's bytes, like a CSV a person exported from Excel and uploaded, and trims its first line got the first column's name clean from `s.trim()`, which took the invisible mark off by accident. ergo's `trim` keeps it, so moving that code to ergo, or to ergo's `hasText`, means taking off a leading byte order mark on purpose.
-- **cut can cut at whitespace.** `cut`, `cutLast`, and `cut2` take any tag of at least one character, so `cut(s, ' ')` and `cut(s, '\n')` work in ergo. icarus refused a space, a tab, or a newline as a tag, since its `checkText` called them blank. A blank tag throws in both.
+- **A byte order mark survives trim.** Code that reads a file's bytes, like a CSV a person exported from Excel and uploaded, and trims its first line got the first column's name clean from `s.trim()`, which took the invisible mark off by accident. ergo's `trim` keeps it, so moving that code to ergo, or to ergo's `isText`, means taking off a leading byte order mark on purpose.
+- **cut can cut at whitespace.** `cut`, `cutLast`, and `cut2` take any tag of at least one character, so `cut(s, ' ')` and `cut(s, '\n')` work in ergo. icarus refuses a tag that is whitespace, or that starts or ends with it, since its tag must pass `checkText`. A blank tag throws in both.
 - `cutAfterLast` is the same, and its message names the tag and the text.
 - `deindent` is the same, except the whitespace it takes off the end of each line is Unicode's list, so a line ending in U+FEFF keeps it, and one ending in U+0085 loses it.
-- Left behind: `replaceAll` and `replaceOne`, for the platform's own. `replaceOne(s, a, b)` is `s.replace(a, b)` with a string `a`, which is what it called. But `replaceAll(s, a, b)` is `s.split(a).join(b)`, not the platform's `s.replaceAll(a, b)`, which reads `$&`, `$1`, and `$$` in the replacement as patterns, where icarus put the replacement in as written. And icarus's two refused a blank or whitespace tag or replacement, so `replaceAll(s, 'a', '')` threw there, while the platform's take them.
 - Left behind: `safefill`, icarus's tag for text that's about to be hashed, and `checkSafeFill`, its rule, since they guard the application's own hashed messages and nothing in ergo needs them. A project that uses them keeps its own.
 
 ## Size
 
 - `Size` has the same names and the same values.
-- `saySize4` says exactly one byte as `1 byte`, where icarus said `1 bytes`. It refuses a negative or a fraction, where icarus said `-5 bytes`, and `1 bytes` for 1.5. Ask `hasInt(n) && n >= 0` about a number from outside first.
+- `saySize4` says exactly one byte as `1 byte`, where icarus said `1 bytes`. It refuses a negative or a fraction, where icarus said `-5 bytes`, and `1 bytes` for 1.5. Ask `isInt(n) && n >= 0` about a number from outside first.
 - Left behind: `sayNumber4`, `sayPlural`, and `sayHugeInteger`.
 
 ## Time
@@ -45,13 +41,13 @@ ergo's comments and documentation describe ergo as it is, and leave the differen
 
 ## tick
 
-- `tickToText` and `textToTick` write and read the same text, and refuse the same ticks. icarus refused a tick before 1970 with `checkInt`, since it's negative, and one past 9999 with its round trip; ergo refuses both with `hasTick`, which a caller can now ask first.
+- `tickToText` and `textToTick` write and read the same text, and refuse the same ticks. icarus refuses a tick before 1970 with `checkInt0`, since it's negative, and one past 9999 with its round trip; ergo refuses both with `isTick`, which a caller can now ask first.
 - **sayTick is a different function with the same name.** icarus's, in level0.js, takes only a tick. It shifts the tick to the page's local time, says `(not yet)` for zero or a missing tick, and writes one fixed shape, like `Mon05:17a57.300s`. ergo's `sayTick(t, template)` writes UTC in whatever shape its template describes, and throws without one. The template `Dddhh12:mmass.ttts` writes icarus's shape exactly. Shift the tick by the local offset first, and check for zero or a missing tick before calling.
 
 ## Tag
 
-- `Tag`, `hasTag`, `checkTag`, and `tagLength` are the same.
-- `checkTagOrBlank(s)` is left behind. It's `if (s !== '') checkTag(s)`.
+- `Tag`, `isTag`, `checkTag`, and `tagLength` are the same.
+- `isTagOrBlank(s)` and `checkTagOrBlank(s)` are left behind. The first is `s === '' || isTag(s)`.
 
 ## Data and Bin
 
@@ -73,7 +69,7 @@ ergo's comments and documentation describe ergo as it is, and leave the differen
 - `hashData(d)` is `await sha256(d)`, with the same bytes.
 - `hashText` gives the same answers, and answers for blank text too, which icarus refused.
 - Code that fed a Bin and then hashed it can feed a hasher instead: `Sha256()`, then `update` with each piece and `digest` for the hash, with no capacity to predict. No hasher in ergo speaks icarus's `add` and `hash`.
-- Left behind: `hash_size` and `hash_length`, which are 32 and 52; `checkHash` and `checkHashOrBlank`; `hashObject`; and `random32`.
+- Left behind: `hash_size` and `hash_length`, which are 32 and 52; `isHash`, `checkHash`, `isHashOrBlank`, and `checkHashOrBlank`; `hashObject`; and `random32`.
 
 ## Fuji hashes
 
@@ -84,14 +80,14 @@ ergo's comments and documentation describe ergo as it is, and leave the differen
 ## Outline and quoted encoding
 
 - `Outline`, `textToOutline`, `dataToOutline`, `dataToQuoted`, and `quotedToData` keep their names and their shapes.
-- **Blank lines in a text outline** are the lines `hasText` calls blank, by Unicode's whitespace, where icarus used JavaScript's `trim`. So a line that is only a byte order mark is no longer skipped, and fails for having no colon, and a line that is only U+0085 is now skipped.
+- **Blank lines in a text outline** are the lines `isText` calls blank, by Unicode's whitespace, where icarus used JavaScript's `trim`. So a line that is only a byte order mark is no longer skipped, and fails for having no colon, and a line that is only U+0085 is now skipped.
 - **The readers check what they're handed.** `textToOutline` and `quotedToData` refuse anything that isn't a string, where icarus's `quotedToData(5)` quietly answered null. `dataToOutline` and `dataToQuoted` refuse anything that isn't a Data, with an Error that says so.
 - **A value is always a Data.** icarus's `o.value()` answered null for an outline with no value. ergo's answers a Data of no bytes, so `if (o.value())` is always true here, and code that asked it asks `o.value().size() > 0` instead. `o.value(null)` still clears a value, and setting an empty Data is the same as clearing one.
 - **Quoted encoding of nothing.** `quotedToData('')` answers a Data of no bytes, where icarus answered null. `dataToQuoted` takes only a Data, so `dataToQuoted(null)`, which icarus answered with blank, throws.
 - **The writers leave the outline alone.** icarus's `o.data()` sorted the outline in place before writing it, so afterward the outline was no longer in the order a project built it, and `o.text()` wrote whatever order it found. ergo's two writers each sort a copy and write that, so both write the sorted form, and the outline keeps its order. Code that read `o.get(i)` after `o.data()`, counting on the sort, calls `o.sort()` first. And text icarus wrote from an unsorted outline comes out in a different order from ergo.
 - **The binary reader refuses contents out of order.** icarus's `dataToOutline` read the contents of each level in any order. ergo's throws unless each level is in the order its writer sorts to, so the same information is always the same bytes. Two siblings the same are fine. icarus's `o.data()` always wrote sorted bytes, so bytes it wrote read the same here, and only bytes made some other way can fail.
 - **0 and false aren't the blank name.** icarus's name setter and lookups took any falsy value as no name, so `o.list(0)` listed the unnamed contents. ergo takes only undefined, null, and blank, and throws for 0 and false.
-- New: `hasOutlineName` and `checkOutlineName` ask about and enforce a name from outside. And `spanEncode` and `spanDecode`, private in icarus, are public: `spanEncode` answers a Data, and `spanDecode` reads from one.
+- New: `isOutlineName` and `checkOutlineName` ask about and enforce a name from outside. And `spanEncode` and `spanDecode`, private in icarus, are public: `spanEncode` answers a Data, and `spanDecode` reads from one.
 - **get takes an index.** `o.get(i)` throws for anything but a whole number from 0 to one less than `o.length()`. icarus's answered undefined for `o.get(0.5)`, and the first outline for `o.get('0')`.
 - **A comment holds any character.** A `#` comment runs to the end of its line, whatever it holds. icarus refused a comment holding a carriage return, a line separator, or a paragraph separator, since the dot in its pattern doesn't match them.
 - **Long names read from binary.** `dataToOutline` reads a name of any length. icarus's spread the name's bytes into one call, which threw a RangeError for a name past about a hundred thousand bytes in Node.

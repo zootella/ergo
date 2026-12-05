@@ -6,7 +6,7 @@ pub mod driver;
 
 // int
 
-// An integer in ergo is one every edition holds exactly: a whole number from -(2^53 - 1) through 2^53 - 1, JavaScript's safe range. Past it, a double can't tell one integer from the next, so a number that crossed from Rust or Go into a page could quietly change. has_int asks whether a value is one, and asking never panics, so a number from outside can be asked about first; check_int is the guard that enforces the same answer.
+// An integer in ergo is one every edition holds exactly: a whole number from -(2^53 - 1) through 2^53 - 1, JavaScript's safe range. Past it, a double can't tell one integer from the next, so a number that crossed from Rust or Go into a page could quietly change. is_int asks whether a value is one, and asking never panics, so a number from outside can be asked about first; check_int is the guard that enforces the same answer.
 
 /// The largest integer a double holds along with every integer below it, 2^53 - 1.
 const INT_CEILING: i64 = (1 << 53) - 1;
@@ -14,10 +14,10 @@ const INT_CEILING: i64 = (1 << 53) - 1;
 /// True if `i` is an integer every edition holds exactly, a whole number from -(2^53 - 1) through 2^53 - 1. Never panics, so a number from outside can be asked about first.
 ///
 /// ```
-/// assert!(zootella_ergo::has_int(9_007_199_254_740_991));
-/// assert!(!zootella_ergo::has_int(9_007_199_254_740_992));
+/// assert!(zootella_ergo::is_int(9_007_199_254_740_991));
+/// assert!(!zootella_ergo::is_int(9_007_199_254_740_992));
 /// ```
-pub fn has_int(i: i64) -> bool {
+pub fn is_int(i: i64) -> bool {
     (-INT_CEILING..=INT_CEILING).contains(&i)
 }
 
@@ -25,26 +25,26 @@ pub fn has_int(i: i64) -> bool {
 ///
 /// # Panics
 ///
-/// Panics if `i` is past 2^53 - 1 either way, which is a bug in the caller, not an ordinary answer to handle. Ask [`has_int`] first about a number from outside.
+/// Panics if `i` is past 2^53 - 1 either way, which is a bug in the caller, not an ordinary answer to handle. Ask [`is_int`] first about a number from outside.
 pub fn check_int(i: i64) -> i64 {
-    assert!(has_int(i), "not an integer: {i}");
+    assert!(is_int(i), "not an integer: {i}");
     i
 }
 
 // text
 
-// A string is a type, and text is a string that holds something. has_string asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. has_text asks about what's inside: a string with at least one character that isn't whitespace, so "a" and " a " are text, while "", " ", and a tab and a newline aren't.
+// A string is a type, and text is a string that holds something. is_string asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. is_text asks about what's inside: a string with at least one character that isn't whitespace, so "a" and " a " are text, while "", " ", and a tab and a newline aren't.
 //
-// Whitespace means one thing everywhere in ergo: the 25 characters on Unicode's White_Space list, and trim takes them off both ends of a string. Each platform's own trim keeps a list of its own. JavaScript's differs from Unicode's at exactly two characters of the 1,112,064: it trims the byte order mark, U+FEFF, which Unicode doesn't call whitespace, and keeps the next line control, U+0085, which Unicode does. Python's strip also trims the four separator controls, U+001C through U+001F, and Rust's trim and Go's TrimSpace follow Unicode's list already, so here trim is Rust's own. So ergo uses Unicode's list in every edition, and trim, has_text, and deindent agree everywhere about what whitespace is.
+// Whitespace means one thing everywhere in ergo: the 25 characters on Unicode's White_Space list, and trim takes them off both ends of a string. Each platform's own trim keeps a list of its own. JavaScript's differs from Unicode's at exactly two characters of the 1,112,064: it trims the byte order mark, U+FEFF, which Unicode doesn't call whitespace, and keeps the next line control, U+0085, which Unicode does. Python's strip also trims the four separator controls, U+001C through U+001F, and Rust's trim and Go's TrimSpace follow Unicode's list already, so here trim is Rust's own. So ergo uses Unicode's list in every edition, and trim, is_text, and deindent agree everywhere about what whitespace is.
 //
 // The two characters are worth knowing by name. Next line is a line break from IBM's mainframes, whose EBCDIC text ends each line with it, and Unicode gave it a place so that text could come over and go back. Nobody types it, and a browser never makes it. Its usual accident is the byte 0x85, the ellipsis in Windows-1252, read as Latin-1 instead, and browsers read anything labeled Latin-1 as Windows-1252. So it turns up only in old data, from a mainframe or from server code that decodes with a true Latin-1. The byte order mark is common. It sits invisibly at the very start of a file to say how the file is encoded, and Excel's CSV export and older Windows tools write one. The web platform drops it whenever it decodes text, in fetch, TextDecoder, and a File's text, but Rust's fs::read_to_string and String::from_utf8 keep it, and so does a Data, so that bytes and text round-trip exactly. A server that reads an uploaded spreadsheet's bytes and splits its first line finds the mark in front of the first column's name, and trim leaves it there, as Rust's own trim does. So code that reads files from people should take off a leading byte order mark on purpose.
 
-/// True, since a `&str` is always a string: the type already says so. It's here so the four editions match; in JavaScript and Python, where a value can be anything, `hasString` checks the type at runtime.
+/// True, since a `&str` is always a string: the type already says so. It's here so the four editions match; in JavaScript and Python, where a value can be anything, `isString` checks the type at runtime.
 ///
 /// ```
-/// assert!(zootella_ergo::has_string(""));
+/// assert!(zootella_ergo::is_string(""));
 /// ```
-pub fn has_string(_s: &str) -> bool {
+pub fn is_string(_s: &str) -> bool {
     true
 }
 
@@ -93,10 +93,10 @@ pub fn check_string(s: &str) -> &str {
 /// True if `s` is text: a string with at least one character that isn't whitespace, so " a " is text and " " isn't. Never panics.
 ///
 /// ```
-/// assert!(zootella_ergo::has_text(" a "));
-/// assert!(!zootella_ergo::has_text(" "));
+/// assert!(zootella_ergo::is_text(" a "));
+/// assert!(!zootella_ergo::is_text(" "));
 /// ```
-pub fn has_text(s: &str) -> bool {
+pub fn is_text(s: &str) -> bool {
     !trim(s).is_empty()
 }
 
@@ -104,9 +104,9 @@ pub fn has_text(s: &str) -> bool {
 ///
 /// # Panics
 ///
-/// Panics if `s` isn't text, which is a bug in the caller. Ask [`has_text`] first about a string from outside.
+/// Panics if `s` isn't text, which is a bug in the caller. Ask [`is_text`] first about a string from outside.
 pub fn check_text(s: &str) -> &str {
-    assert!(has_text(s), "not text: {s:?}");
+    assert!(is_text(s), "not text: {s:?}");
     s // pass the text through
 }
 
@@ -466,7 +466,7 @@ fn spelled(rest: &[u8], word: &str) -> bool {
 ///
 /// # Panics
 ///
-/// Panics if `span` is past the integer ceiling, 2^53 - 1 either way, which is a bug in the caller. Ask [`has_int`] first about a number from outside.
+/// Panics if `span` is past the integer ceiling, 2^53 - 1 either way, which is a bug in the caller. Ask [`is_int`] first about a number from outside.
 pub fn say_duration(span: i64, template: &str) -> String {
     let span = check_int(span);
 
@@ -575,7 +575,7 @@ pub fn say_duration(span: i64, template: &str) -> String {
 ///
 /// # Panics
 ///
-/// Panics if `span` is past the integer ceiling, 2^53 - 1 either way, which is a bug in the caller. Ask [`has_int`] first about a number from outside.
+/// Panics if `span` is past the integer ceiling, 2^53 - 1 either way, which is a bug in the caller. Ask [`is_int`] first about a number from outside.
 pub fn say_time_remaining(span: i64) -> String {
     say_time_remaining_from(span, false)
 }
@@ -589,7 +589,7 @@ pub fn say_time_remaining(span: i64) -> String {
 ///
 /// # Panics
 ///
-/// Panics if `span` is past the integer ceiling, 2^53 - 1 either way, which is a bug in the caller. Ask [`has_int`] first about a number from outside.
+/// Panics if `span` is past the integer ceiling, 2^53 - 1 either way, which is a bug in the caller. Ask [`is_int`] first about a number from outside.
 pub fn say_time_remaining_coarse(span: i64) -> String {
     say_time_remaining_from(span, true)
 }
@@ -630,7 +630,7 @@ fn say_time_remaining_from(span: i64, coarse: bool) -> String {
 ///
 /// # Panics
 ///
-/// Panics if `span` is past the integer ceiling, 2^53 - 1 either way, which is a bug in the caller. Ask [`has_int`] first about a number from outside.
+/// Panics if `span` is past the integer ceiling, 2^53 - 1 either way, which is a bug in the caller. Ask [`is_int`] first about a number from outside.
 pub fn say_time_race(span: i64) -> String {
     let span = check_int(span);
     if span < 0 {
@@ -648,7 +648,7 @@ pub fn say_time_race(span: i64) -> String {
 //
 // Each form reads back to exactly the tick that wrote it, and reads nothing else. A reader accepts the text its writer produces and refuses everything else, from a missing millisecond digit to "1990feb1" where the writer would say "1990feb". The last check in each reader is the round trip itself: parse the text, write the tick, and require the same text. That's what keeps every text one to one with its tick.
 //
-// Every function that takes a tick panics on a number that isn't one, because a caller handing it one has a bug. A number from outside, like a system clock or a file's modified time, isn't the caller's to vouch for, so has_tick asks about it first, and asking never panics; once has_tick says yes, nothing here panics on that tick. check_tick is the guard that enforces the same answer, and it's the gate every function here goes through. This matters more in Rust than in the languages that throw: a panic can't be caught the way an exception can, and one that starts inside a panic hook ends the process.
+// Every function that takes a tick panics on a number that isn't one, because a caller handing it one has a bug. A number from outside, like a system clock or a file's modified time, isn't the caller's to vouch for, so is_tick asks about it first, and asking never panics; once is_tick says yes, nothing here panics on that tick. check_tick is the guard that enforces the same answer, and it's the gate every function here goes through. This matters more in Rust than in the languages that throw: a panic can't be caught the way an exception can, and one that starts inside a panic hook ends the process.
 //
 // The standard library has no calendar, only SystemTime, so the few lines of arithmetic between a count of days and a year, month, and day are here, and the shared vectors and the fuzz test pin them against the other three editions' platforms.
 
@@ -707,10 +707,10 @@ struct Parts {
 /// True if `t` is a tick, zero through the last millisecond of 9999. Never panics, so a number from outside, like a clock or a file's modified time, can be asked about before it's handed to a function that takes a tick.
 ///
 /// ```
-/// assert!(zootella_ergo::has_tick(1_344_230_277_300));
-/// assert!(!zootella_ergo::has_tick(-1));
+/// assert!(zootella_ergo::is_tick(1_344_230_277_300));
+/// assert!(!zootella_ergo::is_tick(-1));
 /// ```
-pub fn has_tick(t: i64) -> bool {
+pub fn is_tick(t: i64) -> bool {
     (0..=LAST_TICK).contains(&t)
 }
 
@@ -718,9 +718,9 @@ pub fn has_tick(t: i64) -> bool {
 ///
 /// # Panics
 ///
-/// Panics if `t` isn't a tick, which is a bug in the caller, not an ordinary answer to handle. Ask [`has_tick`] first about a number from outside.
+/// Panics if `t` isn't a tick, which is a bug in the caller, not an ordinary answer to handle. Ask [`is_tick`] first about a number from outside.
 pub fn check_tick(t: i64) -> i64 {
-    assert!(has_tick(t), "not a tick: {t}");
+    assert!(is_tick(t), "not a tick: {t}");
     t
 }
 
@@ -802,7 +802,7 @@ fn numerals(s: &str) -> Option<u32> {
 ///
 /// # Panics
 ///
-/// Panics if `t` isn't a tick, which is a bug in the caller: a tick is zero through the last millisecond of 9999. Ask [`has_tick`] first about a number from outside.
+/// Panics if `t` isn't a tick, which is a bug in the caller: a tick is zero through the last millisecond of 9999. Ask [`is_tick`] first about a number from outside.
 pub fn tick_to_iso(t: i64) -> String {
     let p = split_tick(t);
     format!(
@@ -859,7 +859,7 @@ fn parse_iso(s: &str) -> Option<i64> {
 ///
 /// # Panics
 ///
-/// Panics if `t` isn't a tick, which is a bug in the caller: a tick is zero through the last millisecond of 9999. Ask [`has_tick`] first about a number from outside.
+/// Panics if `t` isn't a tick, which is a bug in the caller: a tick is zero through the last millisecond of 9999. Ask [`is_tick`] first about a number from outside.
 pub fn tick_to_text(t: i64) -> String {
     let p = split_tick(t);
     let mut depth = 0; // how deep the text must go: the year alone, then the month, day, hour, minute, and millisecond
@@ -995,7 +995,7 @@ const SAY_TAGS: [&str; 30] = [
 ///
 /// # Panics
 ///
-/// Panics if `t` isn't a tick, which is a bug in the caller: a tick is zero through the last millisecond of 9999. Ask [`has_tick`] first about a number from outside.
+/// Panics if `t` isn't a tick, which is a bug in the caller: a tick is zero through the last millisecond of 9999. Ask [`is_tick`] first about a number from outside.
 pub fn say_tick(t: i64, template: &str) -> String {
     let p = split_tick(t);
     let weekday = ((t / time::DAY + 4) % 7) as usize; // days since 1970, which began on a thursday, counted from sunday, 0
@@ -1083,7 +1083,7 @@ const TAG_ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn
 ///
 /// ```
 /// let t = zootella_ergo::tag();
-/// assert!(zootella_ergo::has_tag(&t));
+/// assert!(zootella_ergo::is_tag(&t));
 /// ```
 pub fn tag() -> String {
     // the algorithm is nanoid's: mask random bytes down to the alphabet's size, and skip the few values that land past its end, so every character is equally likely
@@ -1107,7 +1107,7 @@ pub fn tag() -> String {
 }
 
 /// True if s is exactly 21 letters and numerals.
-pub fn has_tag(s: &str) -> bool {
+pub fn is_tag(s: &str) -> bool {
     s.len() == TAG_LENGTH && s.bytes().all(|b| b.is_ascii_alphanumeric()) // 21 bytes that are all ascii are 21 characters
 }
 
@@ -1117,7 +1117,7 @@ pub fn has_tag(s: &str) -> bool {
 ///
 /// Panics if `s` is not a tag, which is a bug in the caller, not an ordinary answer to handle.
 pub fn check_tag(s: &str) -> &str {
-    assert!(has_tag(s), "not a tag: {s:?}");
+    assert!(is_tag(s), "not a tag: {s:?}");
     s
 }
 
@@ -2160,10 +2160,10 @@ fn finish(status: &mut HashStatus) {
 /// True if `s` is a name an outline can have: lowercase letters and numerals, or blank. Never panics, so a name from outside can be asked about first.
 ///
 /// ```
-/// assert!(zootella_ergo::has_outline_name("key1"));
-/// assert!(!zootella_ergo::has_outline_name("Key1"));
+/// assert!(zootella_ergo::is_outline_name("key1"));
+/// assert!(!zootella_ergo::is_outline_name("Key1"));
 /// ```
-pub fn has_outline_name(s: &str) -> bool {
+pub fn is_outline_name(s: &str) -> bool {
     s.bytes()
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
 }
@@ -2172,9 +2172,9 @@ pub fn has_outline_name(s: &str) -> bool {
 ///
 /// # Panics
 ///
-/// Panics if `s` has a character outside a-z and 0-9, which is a bug in the caller; ask [`has_outline_name`] first about a name from outside.
+/// Panics if `s` has a character outside a-z and 0-9, which is a bug in the caller; ask [`is_outline_name`] first about a name from outside.
 pub fn check_outline_name(s: &str) -> &str {
-    assert!(has_outline_name(s), "not an outline name: {s:?}");
+    assert!(is_outline_name(s), "not an outline name: {s:?}");
     s
 }
 
@@ -2249,7 +2249,7 @@ impl Outline {
     ///
     /// # Panics
     ///
-    /// Panics if `name` isn't a name, which is a bug in the caller; ask [`has_outline_name`] first.
+    /// Panics if `name` isn't a name, which is a bug in the caller; ask [`is_outline_name`] first.
     pub fn new(name: &str) -> Outline {
         Outline {
             name: check_outline_name(name).to_string(),
@@ -2283,7 +2283,7 @@ impl Outline {
     ///
     /// # Panics
     ///
-    /// Panics if `k` isn't a name, which is a bug in the caller; ask [`has_outline_name`] first.
+    /// Panics if `k` isn't a name, which is a bug in the caller; ask [`is_outline_name`] first.
     pub fn set_name(&mut self, k: &str) {
         self.name = check_outline_name(k).to_string();
     }
@@ -2552,7 +2552,7 @@ fn outline_from_text(s: &str, limits: &OutlineLimits) -> Result<Outline, Outline
     let lines: Vec<&str> = s
         .split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
-        .filter(|line| has_text(line) && !line.trim_start_matches([' ', '\t']).starts_with('#'))
+        .filter(|line| is_text(line) && !line.trim_start_matches([' ', '\t']).starts_with('#'))
         .collect();
     if lines.is_empty() {
         return Err(OutlineError(format!("no outline in {s:?}")));
@@ -2595,7 +2595,7 @@ fn outline_from_text(s: &str, limits: &OutlineLimits) -> Result<Outline, Outline
             return Err(OutlineError(format!("more after the value in {line:?}"))); // trailing content after the value must be whitespace, or a # comment to end of line, whatever characters it holds
         }
 
-        if !has_outline_name(c.before) {
+        if !is_outline_name(c.before) {
             return Err(OutlineError(format!("not an outline name: {:?}", c.before)));
         }
         let mut o = Outline::new(c.before);
@@ -2853,7 +2853,7 @@ impl<'a> Reader<'a> {
         if name_bytes > 0 {
             let b = self.read(name_bytes)?;
             let name = Data::from_array(b).text()?; // a name's bytes are its text, which must be a-z and 0-9
-            if !has_outline_name(&name) {
+            if !is_outline_name(&name) {
                 return Err(OutlineError(format!("not an outline name: {name:?}")));
             }
             o.set_name(&name);

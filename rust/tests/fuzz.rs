@@ -5,7 +5,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use zootella_ergo::{
-    Blake3, Data, Outline, Sha1, Sha256, blake3, data_to_outline, data_to_quoted, has_tag,
+    Blake3, Data, Outline, Sha1, Sha256, blake3, data_to_outline, data_to_quoted, is_tag,
     iso_to_tick, say_tick, sha1, sha256, size, span_decode, span_encode, tag, text_to_outline,
     text_to_tick, tick_to_iso, tick_to_text, time,
 };
@@ -83,11 +83,11 @@ fn fuzz_tag() {
     let stop = Instant::now() + Duration::from_secs_f64(seconds);
     let mut count = 0u64;
     while Instant::now() < stop {
-        assert!(has_tag(&tag()));
+        assert!(is_tag(&tag()));
         count += 1;
     }
     println!(
-        "rust made {count} tags in {seconds} seconds, {} a second, each checked with has_tag",
+        "rust made {count} tags in {seconds} seconds, {} a second, each checked with is_tag",
         (count as f64 / seconds).round()
     );
 }

@@ -26,31 +26,31 @@ import (
 	"lukechampine.com/blake3"
 )
 
-// An integer in ergo is one every edition holds exactly: a whole number from -(2^53 - 1) through 2^53 - 1, JavaScript's safe range. Past it, a double can't tell one integer from the next, so a number that crossed from Rust or Go into a page could quietly change. HasInt asks whether a value is one, and asking never panics, so a number from outside can be asked about first; CheckInt is the guard that enforces the same answer.
+// An integer in ergo is one every edition holds exactly: a whole number from -(2^53 - 1) through 2^53 - 1, JavaScript's safe range. Past it, a double can't tell one integer from the next, so a number that crossed from Rust or Go into a page could quietly change. IsInt asks whether a value is one, and asking never panics, so a number from outside can be asked about first; CheckInt is the guard that enforces the same answer.
 
 const intCeiling = 1<<53 - 1 // the largest integer a double holds along with every integer below it
 
-// HasInt is true if i is an integer every edition holds exactly, a whole number from -(2^53 - 1) through 2^53 - 1. It never panics, so a number from outside can be asked about first.
-func HasInt(i int64) bool {
+// IsInt is true if i is an integer every edition holds exactly, a whole number from -(2^53 - 1) through 2^53 - 1. It never panics, so a number from outside can be asked about first.
+func IsInt(i int64) bool {
 	return -intCeiling <= i && i <= intCeiling
 }
 
-// CheckInt is a guard: it passes an integer through, or panics because the caller handed it something that isn't one, which is a bug in the caller, not an ordinary answer to handle. Ask HasInt first about a number from outside.
+// CheckInt is a guard: it passes an integer through, or panics because the caller handed it something that isn't one, which is a bug in the caller, not an ordinary answer to handle. Ask IsInt first about a number from outside.
 func CheckInt(i int64) int64 {
-	if !HasInt(i) {
+	if !IsInt(i) {
 		panic(fmt.Sprintf("not an integer: %d", i))
 	}
 	return i
 }
 
-// A string is a type, and text is a string that holds something. HasString asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. HasText asks about what's inside: a string with at least one character that isn't whitespace, so "a" and " a " are text, while "", " ", and a tab and a newline aren't.
+// A string is a type, and text is a string that holds something. IsString asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. IsText asks about what's inside: a string with at least one character that isn't whitespace, so "a" and " a " are text, while "", " ", and a tab and a newline aren't.
 //
-// Whitespace means one thing everywhere in ergo: the 25 characters on Unicode's White_Space list, and Trim takes them off both ends of a string. Each platform's own trim keeps a list of its own. JavaScript's differs from Unicode's at exactly two characters of the 1,112,064: it trims the byte order mark, U+FEFF, which Unicode doesn't call whitespace, and keeps the next line control, U+0085, which Unicode does. Python's strip also trims the four separator controls, U+001C through U+001F, and Rust's trim and Go's TrimSpace follow Unicode's list already, so here Trim is Go's own. So ergo uses Unicode's list in every edition, and Trim, HasText, and Deindent agree everywhere about what whitespace is.
+// Whitespace means one thing everywhere in ergo: the 25 characters on Unicode's White_Space list, and Trim takes them off both ends of a string. Each platform's own trim keeps a list of its own. JavaScript's differs from Unicode's at exactly two characters of the 1,112,064: it trims the byte order mark, U+FEFF, which Unicode doesn't call whitespace, and keeps the next line control, U+0085, which Unicode does. Python's strip also trims the four separator controls, U+001C through U+001F, and Rust's trim and Go's TrimSpace follow Unicode's list already, so here Trim is Go's own. So ergo uses Unicode's list in every edition, and Trim, IsText, and Deindent agree everywhere about what whitespace is.
 //
 // The two characters are worth knowing by name. Next line is a line break from IBM's mainframes, whose EBCDIC text ends each line with it, and Unicode gave it a place so that text could come over and go back. Nobody types it, and a browser never makes it. Its usual accident is the byte 0x85, the ellipsis in Windows-1252, read as Latin-1 instead, and browsers read anything labeled Latin-1 as Windows-1252. So it turns up only in old data, from a mainframe or from server code that decodes with a true Latin-1. The byte order mark is common. It sits invisibly at the very start of a file to say how the file is encoded, and Excel's CSV export and older Windows tools write one. The web platform drops it whenever it decodes text, in fetch, TextDecoder, and a File's text, but Go's os.ReadFile and a string made from those bytes keep it, and so does a Data, so that bytes and text round-trip exactly. A server that reads an uploaded spreadsheet's bytes and splits its first line finds the mark in front of the first column's name, and Trim leaves it there, as Go's own TrimSpace does. So code that reads files from people should take off a leading byte order mark on purpose.
 
-// HasString reports whether s is a string, which in Go it always is, since the signature already says so. It's here so the four editions match: in JavaScript and Python, where a value can be anything, hasString checks the type at runtime.
-func HasString(s string) bool {
+// IsString reports whether s is a string, which in Go it always is, since the signature already says so. It's here so the four editions match: in JavaScript and Python, where a value can be anything, isString checks the type at runtime.
+func IsString(s string) bool {
 	return true
 }
 
@@ -97,14 +97,14 @@ func CheckString(s string) string {
 // /*                       */
 // /*************************/
 
-// HasText reports whether s is text: a string with at least one character that isn't whitespace, so " a " is text and " " isn't. It never panics.
-func HasText(s string) bool {
+// IsText reports whether s is text: a string with at least one character that isn't whitespace, so " a " is text and " " isn't. It never panics.
+func IsText(s string) bool {
 	return Trim(s) != ""
 }
 
-// CheckText is a guard: it passes the text through, or panics because the caller handed it a string that's blank or just whitespace, which is a bug in the caller. Ask HasText first about a string from outside.
+// CheckText is a guard: it passes the text through, or panics because the caller handed it a string that's blank or just whitespace, which is a bug in the caller. Ask IsText first about a string from outside.
 func CheckText(s string) string {
-	if !HasText(s) {
+	if !IsText(s) {
 		panic(fmt.Sprintf("not text: %q", s))
 	}
 	return s // pass the text through
@@ -308,7 +308,7 @@ func durationWord(letters string) (string, int64, bool) {
 	return "", 0, false
 }
 
-// SayDuration says a span of milliseconds in the units a template names, like "# hours # minutes" for "2 hours 5 minutes"; one way, with no reader. It panics if span is past the integer ceiling, 2^53 - 1 either way, which is a bug in the caller; ask HasInt first about a number from outside.
+// SayDuration says a span of milliseconds in the units a template names, like "# hours # minutes" for "2 hours 5 minutes"; one way, with no reader. It panics if span is past the integer ceiling, 2^53 - 1 either way, which is a bug in the caller; ask IsInt first about a number from outside.
 func SayDuration(span int64, template string) string {
 	CheckInt(span)
 
@@ -413,12 +413,12 @@ func SayDuration(span int64, template string) string {
 //
 // SayTimeRace says how long something took to the millisecond, the way a race is timed: 5'15"223 is five minutes, fifteen seconds, and 223 milliseconds, with the minutes taking everything above them, so an hour and a quarter is 75'00"000. Its seconds and milliseconds are padded, which SayDuration never does, so it writes the three numbers itself.
 
-// SayTimeRemaining says how long remains in one or two units, like "45s", "9m 59s", "10m", "1h 0m", "10h", or "3d", for a progress bar or an estimate. It panics if span is past the integer ceiling, 2^53 - 1 either way; ask HasInt first about a number from outside.
+// SayTimeRemaining says how long remains in one or two units, like "45s", "9m 59s", "10m", "1h 0m", "10h", or "3d", for a progress bar or an estimate. It panics if span is past the integer ceiling, 2^53 - 1 either way; ask IsInt first about a number from outside.
 func SayTimeRemaining(span int64) string {
 	return sayTimeRemaining(span, false)
 }
 
-// SayTimeRemainingCoarse says how long remains like SayTimeRemaining, with the seconds rounded down to a multiple of 5, so a countdown isn't distracting. It panics if span is past the integer ceiling, 2^53 - 1 either way; ask HasInt first about a number from outside.
+// SayTimeRemainingCoarse says how long remains like SayTimeRemaining, with the seconds rounded down to a multiple of 5, so a countdown isn't distracting. It panics if span is past the integer ceiling, 2^53 - 1 either way; ask IsInt first about a number from outside.
 func SayTimeRemainingCoarse(span int64) string {
 	return sayTimeRemaining(span, true)
 }
@@ -453,7 +453,7 @@ func sayTimeRemaining(span int64, coarse bool) string {
 	return SayDuration(signed, "#d") // "3d" and up
 }
 
-// SayTimeRace says how long something took to the millisecond, the way a race is timed, like 5'15"223 for five minutes, fifteen seconds, and 223 milliseconds. It panics if span is past the integer ceiling, 2^53 - 1 either way; ask HasInt first about a number from outside.
+// SayTimeRace says how long something took to the millisecond, the way a race is timed, like 5'15"223 for five minutes, fifteen seconds, and 223 milliseconds. It panics if span is past the integer ceiling, 2^53 - 1 either way; ask IsInt first about a number from outside.
 func SayTimeRace(span int64) string {
 	CheckInt(span)
 	if span < 0 {
@@ -470,7 +470,7 @@ func SayTimeRace(span int64) string {
 //
 // Each form reads back to exactly the tick that wrote it, and reads nothing else. A reader accepts the text its writer produces and refuses everything else, from a missing millisecond digit to "1990feb1" where the writer would say "1990feb". The last check in each reader is the round trip itself: parse the text, write the tick, and require the same text. That's what keeps every text one to one with its tick.
 //
-// Every function that takes a tick panics on a number that isn't one, because a caller handing it one has a bug. A number from outside, like a system clock or a file's modified time, isn't the caller's to vouch for, so HasTick asks about it first, and asking never panics; once HasTick says yes, nothing here panics on that tick. CheckTick is the guard that enforces the same answer, and it's the gate every function here goes through.
+// Every function that takes a tick panics on a number that isn't one, because a caller handing it one has a bug. A number from outside, like a system clock or a file's modified time, isn't the caller's to vouch for, so IsTick asks about it first, and asking never panics; once IsTick says yes, nothing here panics on that tick. CheckTick is the guard that enforces the same answer, and it's the gate every function here goes through.
 
 const lastTick = 253402300799999 // the last millisecond of 9999, which keeps a year at four digits in every edition
 
@@ -495,14 +495,14 @@ func DayNames() [7]string { return dayNames }
 // parts of a tick in utc: the year, month 1 through 12, day 1 through 31, hour, minute, and milliseconds into the minute
 type parts struct{ y, m, d, h, i, ms int }
 
-// HasTick is true if t is a tick, zero through the last millisecond of 9999. It never panics, so a number from outside, like a clock or a file's modified time, can be asked about before it's handed to a function that takes a tick.
-func HasTick(t int64) bool {
+// IsTick is true if t is a tick, zero through the last millisecond of 9999. It never panics, so a number from outside, like a clock or a file's modified time, can be asked about before it's handed to a function that takes a tick.
+func IsTick(t int64) bool {
 	return 0 <= t && t <= lastTick
 }
 
-// CheckTick is a guard: it passes a tick through, or panics because the caller handed it something that isn't one, which is a bug in the caller, not an ordinary answer to handle. Ask HasTick first about a number from outside.
+// CheckTick is a guard: it passes a tick through, or panics because the caller handed it something that isn't one, which is a bug in the caller, not an ordinary answer to handle. Ask IsTick first about a number from outside.
 func CheckTick(t int64) int64 {
-	if !HasTick(t) {
+	if !IsTick(t) {
 		panic(fmt.Sprintf("not a tick: %d", t))
 	}
 	return t
@@ -538,7 +538,7 @@ func numerals(s string) (int, bool) {
 	return n, err == nil
 }
 
-// TickToISO writes a tick in the iso form, like "2012-08-06T05:17:57.300Z". It panics if t isn't a tick, which is a bug in the caller; ask HasTick first about a number from outside.
+// TickToISO writes a tick in the iso form, like "2012-08-06T05:17:57.300Z". It panics if t isn't a tick, which is a bug in the caller; ask IsTick first about a number from outside.
 func TickToISO(t int64) string {
 	p := splitTick(t)
 	return fmt.Sprintf("%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", p.y, p.m, p.d, p.h, p.i, p.ms/1000, p.ms%1000)
@@ -568,7 +568,7 @@ func parseISO(s string) (int64, bool) {
 	return joinTick(parts{n(0, 4), n(5, 7), n(8, 10), n(11, 13), n(14, 16), n(17, 19)*1000 + n(20, 23)})
 }
 
-// TickToText writes a tick in the short form, like "2012aug6.0517.57300", as deep as the moment needs and no deeper. It panics if t isn't a tick, which is a bug in the caller; ask HasTick first about a number from outside.
+// TickToText writes a tick in the short form, like "2012aug6.0517.57300", as deep as the moment needs and no deeper. It panics if t isn't a tick, which is a bug in the caller; ask IsTick first about a number from outside.
 func TickToText(t int64) string {
 	p := splitTick(t)
 	depth := 0 // how deep the text must go: the year alone, then the month, day, hour, minute, and millisecond
@@ -677,7 +677,7 @@ func parseText(s string) (int64, bool) {
 // sayTags is every tag, each longer one before its prefixes, since alternation takes the first that matches at a position rather than the longest
 var sayTags = regexp.MustCompile(`YYYY|MMMM|Mmmm|mmmm|MMM|Mmm|mmm|MM|M|DDDD|Dddd|dddd|DDD|Ddd|ddd|DD|D|hh12|hh24|h12|h24|mm|ss|ttt|tt|t|AA|aa|A|a`)
 
-// SayTick writes tick t for a person to read, in the shape a template of tags describes, like "Mmm D, YYYY" for "Aug 6, 2026"; one way, with no reader. It panics if t isn't a tick, which is a bug in the caller; ask HasTick first about a number from outside.
+// SayTick writes tick t for a person to read, in the shape a template of tags describes, like "Mmm D, YYYY" for "Aug 6, 2026"; one way, with no reader. It panics if t isn't a tick, which is a bug in the caller; ask IsTick first about a number from outside.
 func SayTick(t int64, template string) string {
 	u := time.UnixMilli(CheckTick(t)).UTC()
 	return sayTags.ReplaceAllStringFunc(template, func(tag string) string { return sayTag(u, tag) }) // one pass over the template; each value goes to the output and is never read again
@@ -780,8 +780,8 @@ func Tag() string {
 	}
 }
 
-// HasTag is true if s is exactly 21 letters and numerals.
-func HasTag(s string) bool {
+// IsTag is true if s is exactly 21 letters and numerals.
+func IsTag(s string) bool {
 	if len(s) != TagLength { // 21 bytes that are all ascii are 21 characters
 		return false
 	}
@@ -796,7 +796,7 @@ func HasTag(s string) bool {
 
 // CheckTag is a guard: it passes a tag through, or panics because the caller handed it something that isn't one, which is a bug in the caller, not an ordinary answer to handle.
 func CheckTag(s string) string {
-	if !HasTag(s) {
+	if !IsTag(s) {
 		panic(fmt.Sprintf("not a tag: %q", s))
 	}
 	return s
@@ -1439,8 +1439,8 @@ func finish(status *HashStatus) {
 //   - Outlines are short packets, not bulk storage. A typical outline is well under 8 KB as binary.
 //   - Outlines must be strict trees. No cycles, no shared subtrees--the same outline instance appearing in two places is refused when it's written or sorted. This matches the text form, which has no way to express sharing.
 
-// HasOutlineName reports whether s is a name an outline can have: lowercase letters and numerals, or blank. It never panics, so a name from outside can be asked about first.
-func HasOutlineName(s string) bool {
+// IsOutlineName reports whether s is a name an outline can have: lowercase letters and numerals, or blank. It never panics, so a name from outside can be asked about first.
+func IsOutlineName(s string) bool {
 	for i := 0; i < len(s); i++ {
 		c := s[i] // a byte at a time, since every character a name can hold is one byte
 		if !('a' <= c && c <= 'z' || '0' <= c && c <= '9') {
@@ -1450,9 +1450,9 @@ func HasOutlineName(s string) bool {
 	return true
 }
 
-// CheckOutlineName is a guard: it passes an outline name through, or panics because it has a character outside a-z and 0-9, which is a bug in the caller. Ask HasOutlineName first about a name from outside.
+// CheckOutlineName is a guard: it passes an outline name through, or panics because it has a character outside a-z and 0-9, which is a bug in the caller. Ask IsOutlineName first about a name from outside.
 func CheckOutlineName(s string) string {
-	if !HasOutlineName(s) {
+	if !IsOutlineName(s) {
 		panic(fmt.Sprintf("not an outline name: %q", s))
 	}
 	return s
@@ -1485,7 +1485,7 @@ type Outline struct {
 	contents []*Outline // and hold contents, a slice of lower nested outlines
 }
 
-// NewOutline makes an outline with a name, or none with "", ready for contents. It panics if name isn't a name, a bug in the caller; HasOutlineName asks first.
+// NewOutline makes an outline with a name, or none with "", ready for contents. It panics if name isn't a name, a bug in the caller; IsOutlineName asks first.
 func NewOutline(name string) *Outline {
 	return &Outline{name: CheckOutlineName(name)}
 }
@@ -1512,7 +1512,7 @@ func (o *Outline) Name() string {
 	return o.name
 }
 
-// SetName sets this outline's name, where "" is no name. It panics if k isn't a name, a bug in the caller; HasOutlineName asks first.
+// SetName sets this outline's name, where "" is no name. It panics if k isn't a name, a bug in the caller; IsOutlineName asks first.
 func (o *Outline) SetName(k string) {
 	o.name = CheckOutlineName(k)
 }
@@ -1664,7 +1664,7 @@ func (l OutlineLimits) TextToOutline(s string) (*Outline, error) {
 	var lines []string
 	for _, line := range strings.Split(s, "\n") { // split at the line feed alone, rather than at every line ending unicode knows
 		line = strings.TrimSuffix(line, "\r") // accept both \r\n and \n line endings
-		if HasText(line) && !strings.HasPrefix(strings.TrimLeft(line, " \t"), "#") {
+		if IsText(line) && !strings.HasPrefix(strings.TrimLeft(line, " \t"), "#") {
 			lines = append(lines, line) // skip blank lines, and lines that are only a comment, at any indent
 		}
 	}
@@ -1709,7 +1709,7 @@ func (l OutlineLimits) TextToOutline(s string) (*Outline, error) {
 			return nil, fmt.Errorf("ergo: more after the value in %q", line) // trailing content after the value must be whitespace, or a # comment to end of line, whatever characters it holds
 		}
 
-		if !HasOutlineName(c.Before) {
+		if !IsOutlineName(c.Before) {
 			return nil, fmt.Errorf("ergo: not an outline name: %q", c.Before)
 		}
 		value, err := QuotedToData(valuePart) // a blank quoted form is no bytes, which is no value
@@ -1861,7 +1861,7 @@ func (l OutlineLimits) DataToOutline(d Data) (*Outline, error) {
 				return nil, err
 			}
 			name, err := DataFromArray(b).Text() // a name's bytes are its text, which must be a-z and 0-9
-			if err != nil || !HasOutlineName(name) {
+			if err != nil || !IsOutlineName(name) {
 				return nil, fmt.Errorf("ergo: not an outline name: %x", b)
 			}
 			o.name = name

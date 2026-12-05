@@ -9,11 +9,11 @@ pub fn dispatch(call: &str, args: &[Value]) -> Result<Value, String> {
 
 fn run(call: &str, args: &[Value]) -> Result<Value, String> {
     match call {
-        "hasInt" => Ok(json!(crate::has_int(integer(args, 0)?))),
+        "isInt" => Ok(json!(crate::is_int(integer(args, 0)?))),
         "checkInt" => Ok(json!(crate::check_int(integer(args, 0)?))),
-        "hasString" => Ok(json!(crate::has_string(text(args, 0)?))),
+        "isString" => Ok(json!(crate::is_string(text(args, 0)?))),
         "checkString" => Ok(json!(crate::check_string(text(args, 0)?))),
-        "hasText" => Ok(json!(crate::has_text(text(args, 0)?))),
+        "isText" => Ok(json!(crate::is_text(text(args, 0)?))),
         "checkText" => Ok(json!(crate::check_text(text(args, 0)?))),
         "trim" => Ok(json!(crate::trim(text(args, 0)?))),
         "cut" => Ok(cut_json(crate::cut(text(args, 0)?, text(args, 1)?))),
@@ -53,7 +53,7 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
         "sayTimeRemaining" => Ok(json!(crate::say_time_remaining(integer(args, 0)?))),
         "sayTimeRemainingCoarse" => Ok(json!(crate::say_time_remaining_coarse(integer(args, 0)?))),
         "sayTimeRace" => Ok(json!(crate::say_time_race(integer(args, 0)?))),
-        "hasTick" => Ok(json!(crate::has_tick(integer(args, 0)?))),
+        "isTick" => Ok(json!(crate::is_tick(integer(args, 0)?))),
         "checkTick" => Ok(json!(crate::check_tick(integer(args, 0)?))),
         "tickToText" => Ok(json!(crate::tick_to_text(integer(args, 0)?))),
         "textToTick" => refused(crate::text_to_tick(text(args, 0)?)),
@@ -64,7 +64,7 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
         "sayTick" => Ok(json!(crate::say_tick(integer(args, 0)?, text(args, 1)?))),
         "tagLength" => Ok(json!(crate::TAG_LENGTH)),
         "Tag" => Ok(json!(crate::tag())),
-        "hasTag" => Ok(json!(crate::has_tag(text(args, 0)?))),
+        "isTag" => Ok(json!(crate::is_tag(text(args, 0)?))),
         "checkTag" => Ok(json!(crate::check_tag(text(args, 0)?))),
         "sha1" => Ok(base16(&crate::sha1(&bytes(args, 0)?))),
         "sha256" => Ok(base16(&crate::sha256(&bytes(args, 0)?))),
@@ -155,7 +155,7 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
                 "pieceHash": base16(&hashes.piece_hash),
             }))
         }
-        "hasOutlineName" => Ok(json!(crate::has_outline_name(text(args, 0)?))),
+        "isOutlineName" => Ok(json!(crate::is_outline_name(text(args, 0)?))),
         "checkOutlineName" => Ok(json!(crate::check_outline_name(text(args, 0)?))),
         "Outline" => outline_method(args),
         "outlineLimits.size" => Ok(json!(crate::OutlineLimits::default().size)),
