@@ -2,6 +2,10 @@ import {test, expect, describe, beforeAll, afterAll} from 'vitest'
 import {
 	isInt,
 	checkInt,
+	isInt0,
+	checkInt0,
+	isInt1,
+	checkInt1,
 	isString,
 	checkString,
 	isText,
@@ -113,6 +117,34 @@ describe.skipIf(!javascriptChosen)('int', () => {
 		// #endregion int
 		expect([carried, past, checked]).toEqual([true, false, 1344230277300])
 	})
+	test('three ranges of integer, each starting where its name says', () => {
+		expect(isInt(-5) && !isInt0(-5) && !isInt1(-5)).toBe(true) // each range starts where its name says
+		expect(isInt(0) && isInt0(0) && !isInt1(0)).toBe(true)
+		expect(isInt(1) && isInt0(1) && isInt1(1)).toBe(true)
+		expect(isInt(7) && isInt0(7) && isInt1(7)).toBe(true)
+
+		function none(i) {
+			expect(!isInt(i) && !isInt0(i) && !isInt1(i)).toBe(true) // a value none of the three accept
+		}
+		none() // nothing
+		none(null)
+		none(2.5) // a fraction
+		none('5') // text that compares as five and concatenates instead of adding
+		none(true) // compares as one
+		none(5n) // a BigInt, a separate type that throws when mixed into arithmetic
+		none(NaN)
+		none(Infinity)
+		none(Number.MAX_SAFE_INTEGER + 1) // one past the largest javascript still holds exactly, where it starts rounding without saying so
+
+		expect(isInt(Number.MAX_SAFE_INTEGER) && isInt(Number.MIN_SAFE_INTEGER)).toBe(true) // the range runs this far each way
+		expect(isInt0(-0)).toBe(true) // negative zero is a distinct value that equals zero, and prints as "0"
+
+		expect(checkInt(-7)).toBe(-7) // each passes the value through
+		expect(checkInt0(0)).toBe(0) // including zero, which is falsy and still correct
+		expect(checkInt1(1)).toBe(1)
+		expect(() => checkInt0(-1)).toThrow()
+		expect(() => checkInt1(0)).toThrow()
+	})
 })
 
 //  _            _
@@ -140,12 +172,21 @@ describe.skipIf(!javascriptChosen)('text', () => {
 	})
 	test('asks whether a value is a string, and whether a string is text', () => {
 		expect(isText('a')).toBe(true)
-		expect(isText(' a ')).toBe(true) // something besides whitespace, wherever it sits
+		expect(isText('a b')).toBe(true) // whitespace inside is part of the text
+		expect(isText('a  b\tc\nd')).toBe(true) // of any kind and amount
+
 		expect(isText()).toBe(false) // nothing
 		expect(isText('')).toBe(false) // empty string
 		expect(isText(' ')).toBe(false) // just spaces
 		expect(isText(7)).toBe(false) // non-string
 		expect(isText('\t\r\n')).toBe(false) // nonprinting characters
+
+		expect(isText(' a ')).toBe(false) // whitespace at either end, and it's not text
+		expect(isText(' a')).toBe(false) // whitespace at the start
+		expect(isText('a ')).toBe(false) // or at the end
+		expect(isText('a\n')).toBe(false) // a trailing newline counts, the one a line read from a file often carries
+		expect(isText('\ta')).toBe(false)
+		expect(isText('a\u00a0')).toBe(false) // a no-break space, which trim takes off like any other
 
 		expect(isString()).toBe(false)
 		expect(isString(5)).toBe(false)
@@ -153,9 +194,10 @@ describe.skipIf(!javascriptChosen)('text', () => {
 		expect(isString(' ')).toBe(true)
 		expect(isString('a')).toBe(true)
 
-		expect(checkText(' a ')).toBe(' a ') // each check passes its value through
-		expect(checkString('')).toBe('')
-		expect(() => checkText(' ')).toThrow() // isText and checkText want a string that's not blank and not trimmable to blank
+		expect(checkText('a')).toBe('a') // each check passes its value through
+		expect(checkString('')).toBe('') // here a blank one, which is falsy and still correct
+		expect(() => checkText(' ')).toThrow() // isText and checkText want a string that's not blank, and that trim leaves as it is
+		expect(() => checkText(' a ')).toThrow()
 		expect(() => checkString(5)).toThrow()
 	})
 	test("trims by unicode's list of whitespace, which differs from javascript's own at exactly two characters", () => {
@@ -171,6 +213,8 @@ describe.skipIf(!javascriptChosen)('text', () => {
 		expect('\ufeffa'.trim()).toBe('a')
 		expect(isText('\ufeff')).toBe(true) // so a byte order mark alone is text
 		expect(isText('\u0085')).toBe(false) // and a next line control alone isn't
+		expect(isText('\ufeffa')).toBe(true) // and a mark at the start of text leaves it text, for the caller to take off on purpose
+		expect(isText('a\u0085')).toBe(false) // while a next line control at the end doesn't
 
 		let differ = [] // every character of the basic plane, where all 25 of unicode's whitespace characters live, trimmed both ways
 		for (let c = 0; c <= 0xffff; c++) {
@@ -1335,6 +1379,8 @@ describe('editions', () => {
 				await expectRefused(e.sayDuration(true, '#s'), name)
 				expect(await e.isInt(true), name).toBe(false)
 				expect(await e.isInt(1.5), name).toBe(false) // isInt stays strict, since it asks about an integer to carry, not one to say
+				expect(await e.isInt0(true), name).toBe(false) // and so do the two narrower ranges
+				expect(await e.isInt1(1.5), name).toBe(false)
 				await expectRefused(e.saySize4(true), name) // and saySize4 refuses a boolean along with the fraction the vectors pin, since a fraction of a millisecond is a clock's real precision, while a fraction of a byte is a mistake
 			}
 		})
@@ -1347,6 +1393,10 @@ describe('editions', () => {
 			for (let [name, e] of Object.entries(editions)) {
 				expect(await e.isInt(past), name).toBe(false)
 				expect(await e.isInt(-past), name).toBe(false)
+				expect(await e.isInt0(past), name).toBe(false)
+				expect(await e.isInt1(past), name).toBe(false)
+				await expectRefused(e.checkInt0(past), name)
+				await expectRefused(e.checkInt1(past), name)
 				await expectRefused(e.checkInt(past), name)
 				await expectRefused(e.checkInt(-past), name)
 				await expectRefused(e.sayDuration(past, '# seconds'), name)

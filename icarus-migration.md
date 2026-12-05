@@ -13,13 +13,12 @@ ergo's comments and documentation describe ergo as it is, and leave the differen
 
 ## int
 
-- `isInt` and `checkInt` are the same: any integer JavaScript holds exactly, negatives included, and `checkInt` returns it.
-- ergo doesn't have icarus's two narrower ranges. `isInt0(n)` is `isInt(n) && n >= 0`, `isInt1(n)` is `isInt(n) && n >= 1`, and `checkInt0` and `checkInt1` are an `if` and a throw around those.
+- `isInt`, `isInt0`, and `isInt1`, and `checkInt`, `checkInt0`, and `checkInt1`, are the same: an integer JavaScript holds exactly, any at all, zero or more, or one or more, and each check returns its value.
 
 ## text
 
 - `isString` and `checkString` are the same: any string, blank included.
-- `isText` and `checkText` are looser in ergo. icarus's refuse a string with whitespace at either end, so `' a '` isn't text there, and ergo's ask only for something besides whitespace, so it is. And whitespace is Unicode's White_Space list rather than JavaScript's `trim`. The two differ at two characters. A byte order mark alone, `'\ufeff'`, is text in ergo and wasn't in icarus. The next line control alone, `'\u0085'`, was text in icarus and isn't in ergo.
+- `isText` and `checkText` mean the same thing, a string that isn't blank and that trimming leaves unchanged, but the trim is ergo's, by Unicode's White_Space list, rather than JavaScript's. The two differ at two characters, so the answers differ for a string with one of them at either end, or alone. A byte order mark, as in `'\ufeff'` and `'\ufeffa'`, leaves a string text in ergo and not in icarus. The next line control, as in `'\u0085'` and `'a\u0085'`, leaves a string text in icarus and not in ergo.
 - `trim(s)` is new, and differs from `s.trim()` at the same two characters: it keeps a byte order mark, and takes off U+0085.
 - **A byte order mark survives trim.** Code that reads a file's bytes, like a CSV a person exported from Excel and uploaded, and trims its first line got the first column's name clean from `s.trim()`, which took the invisible mark off by accident. ergo's `trim` keeps it, so moving that code to ergo, or to ergo's `isText`, means taking off a leading byte order mark on purpose.
 - **cut can cut at whitespace.** `cut`, `cutLast`, and `cut2` take any tag of at least one character, so `cut(s, ' ')` and `cut(s, '\n')` work in ergo. icarus refuses a tag that is whitespace, or that starts or ends with it, since its tag must pass `checkText`. A blank tag throws in both.
@@ -30,7 +29,7 @@ ergo's comments and documentation describe ergo as it is, and leave the differen
 ## Size
 
 - `Size` has the same names and the same values.
-- `saySize4` says exactly one byte as `1 byte`, where icarus said `1 bytes`. It refuses a negative or a fraction, where icarus said `-5 bytes`, and `1 bytes` for 1.5. Ask `isInt(n) && n >= 0` about a number from outside first.
+- `saySize4` says exactly one byte as `1 byte`, where icarus said `1 bytes`. It refuses a negative or a fraction, where icarus said `-5 bytes`, and `1 bytes` for 1.5. Ask `isInt0(n)` about a number from outside first.
 - Left behind: `sayNumber4`, `sayPlural`, and `sayHugeInteger`.
 
 ## Time
@@ -80,7 +79,7 @@ ergo's comments and documentation describe ergo as it is, and leave the differen
 ## Outline and quoted encoding
 
 - `Outline`, `textToOutline`, `dataToOutline`, `dataToQuoted`, and `quotedToData` keep their names and their shapes.
-- **Blank lines in a text outline** are the lines `isText` calls blank, by Unicode's whitespace, where icarus used JavaScript's `trim`. So a line that is only a byte order mark is no longer skipped, and fails for having no colon, and a line that is only U+0085 is now skipped.
+- **Blank lines in a text outline** are the lines ergo's `trim` leaves empty, by Unicode's whitespace, where icarus used JavaScript's `trim`. So a line that is only a byte order mark is no longer skipped, and fails for having no colon, and a line that is only U+0085 is now skipped.
 - **The readers check what they're handed.** `textToOutline` and `quotedToData` refuse anything that isn't a string, where icarus's `quotedToData(5)` quietly answered null. `dataToOutline` and `dataToQuoted` refuse anything that isn't a Data, with an Error that says so.
 - **A value is always a Data.** icarus's `o.value()` answered null for an outline with no value. ergo's answers a Data of no bytes, so `if (o.value())` is always true here, and code that asked it asks `o.value().size() > 0` instead. `o.value(null)` still clears a value, and setting an empty Data is the same as clearing one.
 - **Quoted encoding of nothing.** `quotedToData('')` answers a Data of no bytes, where icarus answered null. `dataToQuoted` takes only a Data, so `dataToQuoted(null)`, which icarus answered with blank, throws.
