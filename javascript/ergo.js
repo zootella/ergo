@@ -234,7 +234,7 @@ export const Size = /*#__PURE__*/ Object.freeze({
 // each 1024 of the one before, labeled the everyday way; bytes come before these, and are the one unit that pluralizes
 const sizeUnits = [' KB', ' MB', ' GB', ' TB', ' PB', ' EB', ' ZB', ' YB']
 
-// say a count of bytes in four digits or less with a unit, like "1 byte", "2 bytes", or "117 MB"; n is a count, a whole number zero or more within the integer ceiling, and anything else throws, so ask isInt(n) && n >= 0 first about a number from outside; the count rounds down
+// say a count of bytes in four digits or less with a unit, like "1 byte", "2 bytes", or "117 MB"; n is a count, a whole number zero or more within the integer ceiling, and anything else throws, so ask isInt0(n) first about a number from outside; the count rounds down
 export function saySize4(n) {
 	_checkCount(n) // a fraction of a byte, or a negative count, is a bug in the caller, which should have made it whole
 	if (n <= 9999) return `${n} byte${n == 1 ? '' : 's'}` // at most four digits of bytes, so say bytes; singular only for exactly one
@@ -803,9 +803,9 @@ function _checkClip(size, start, end) {
 		throw new Error(`not a clip of ${size} bytes: ${start} to ${end}`)
 	}
 }
-// n is a count, zero or more within the integer ceiling: isInt(n) && n >= 0, the question a caller asks first
+// n is a count, zero or more within the integer ceiling: isInt0(n), the question a caller asks first
 function _checkCount(n) {
-	if (!(isInt(n) && n >= 0)) throw new Error(`not a count: ${n}`)
+	if (!isInt0(n)) throw new Error(`not a count: ${n}`)
 	return n
 }
 
@@ -1501,7 +1501,7 @@ class _Outline {
 
 	// get the outline at index i in contents
 	get(i) {
-		if (!(isInt(i) && i >= 0 && i < this.#contents.length)) {
+		if (!(isInt0(i) && i < this.#contents.length)) {
 			throw new Error(`no outline ${i} in ${this.#contents.length}`)
 		}
 		return this.#contents[i]
@@ -1903,7 +1903,7 @@ export function spanDecode(data, offset) {
 }
 // a size as a span's bytes, at most 4
 function _spanEncode(n) {
-	if (!(isInt(n) && n >= 0 && n < 0x10000000)) throw new Error(`not a size a span can hold: ${n}`) // max 268,435,455 (~256 MB)
+	if (!(isInt0(n) && n < 0x10000000)) throw new Error(`not a size a span can hold: ${n}`) // max 268,435,455 (~256 MB)
 	let bytes = []
 	do {
 		let b = n & 0x7f // take the lowest 7 bits

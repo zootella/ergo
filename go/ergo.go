@@ -27,6 +27,8 @@ import (
 )
 
 // An integer in ergo is one every edition holds exactly: a whole number from -(2^53 - 1) through 2^53 - 1, JavaScript's safe range. Past it, a double can't tell one integer from the next, so a number that crossed from Rust or Go into a page could quietly change. IsInt asks whether a value is one, and asking never panics, so a number from outside can be asked about first; CheckInt is the guard that enforces the same answer.
+//
+// There are three ranges, each with its pair, and all three stop at the same ceiling. An int is any integer in the range, negatives included. An int0 is zero or more, like a count, a size, or a tick. An int1 is one or more, like a quantity, or the tick of something that happened. They're checked at runtime by type and value together, the way a language with range types would declare them. Every check returns the value it was given, to check and use it in one place; never test that return, as CheckInt0(0) is 0.
 
 const intCeiling = 1<<53 - 1 // the largest integer a double holds along with every integer below it
 
@@ -43,7 +45,33 @@ func CheckInt(i int64) int64 {
 	return i
 }
 
-// A string is a type, and text is a string that holds something. IsString asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. IsText asks about what's inside: a string with at least one character that isn't whitespace, so "a" and " a " are text, while "", " ", and a tab and a newline aren't.
+// IsInt0 is true if i is an integer that's zero or more, like a count, a size, or a tick. It never panics.
+func IsInt0(i int64) bool {
+	return IsInt(i) && i >= 0
+}
+
+// CheckInt0 is a guard: it passes an integer that's zero or more through, or panics because the caller handed it something else, which is a bug in the caller. Ask IsInt0 first about a number from outside.
+func CheckInt0(i int64) int64 {
+	if !IsInt0(i) {
+		panic(fmt.Sprintf("not an integer zero or more: %d", i))
+	}
+	return i
+}
+
+// IsInt1 is true if i is an integer that's one or more, like a quantity, or the tick of something that happened. It never panics.
+func IsInt1(i int64) bool {
+	return IsInt(i) && i >= 1
+}
+
+// CheckInt1 is a guard: it passes an integer that's one or more through, or panics because the caller handed it something else, which is a bug in the caller. Ask IsInt1 first about a number from outside.
+func CheckInt1(i int64) int64 {
+	if !IsInt1(i) {
+		panic(fmt.Sprintf("not an integer one or more: %d", i))
+	}
+	return i
+}
+
+// A string is a type, and text is a string that holds something. IsString asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. IsText asks about what's inside: a string that isn't blank, with no whitespace at the start or the end, so "a" and "a b" are text, while "", " ", " a ", and a line still carrying its newline aren't. Whitespace inside is part of the text, of any kind and amount. Text is a value that's already clean, one that trim would hand back unchanged, so code that holds text never has to wonder whether to trim it. A value where a space at either end is content, like a password, isn't text; ask IsString about it, and then whatever else matters.
 //
 // Whitespace means one thing everywhere in ergo: the 25 characters on Unicode's White_Space list, and Trim takes them off both ends of a string. Each platform's own trim keeps a list of its own. JavaScript's differs from Unicode's at exactly two characters of the 1,112,064: it trims the byte order mark, U+FEFF, which Unicode doesn't call whitespace, and keeps the next line control, U+0085, which Unicode does. Python's strip also trims the four separator controls, U+001C through U+001F, and Rust's trim and Go's TrimSpace follow Unicode's list already, so here Trim is Go's own. So ergo uses Unicode's list in every edition, and Trim, IsText, and Deindent agree everywhere about what whitespace is.
 //
@@ -81,8 +109,8 @@ func CheckString(s string) string {
 // /*  .--------'   /   |                                                   */
 // /* (       .----'    |   *************************************************/
 // /*  \ <`.  \         |   */
-// /*   \ \ `. \        |   */  Make sure s is a string that has some text,
-// /*    \ \  `.`.      |   */  meaning it's not blank, and not just space
+// /*   \ \ `. \        |   */  Make sure s is text: a string that isn't blank,
+// /*    \ \  `.`.      |   */  with no whitespace at the start or the end
 // /*     \ \   `.`.    |   */
 // /*      \ \    `.`.  |   */
 // /*       \ \     `.`.|   */
@@ -97,12 +125,12 @@ func CheckString(s string) string {
 // /*                       */
 // /*************************/
 
-// IsText reports whether s is text: a string with at least one character that isn't whitespace, so " a " is text and " " isn't. It never panics.
+// IsText reports whether s is text: a string that isn't blank, with no whitespace at the start or the end, so "a b" is text and " a " isn't. It never panics.
 func IsText(s string) bool {
-	return Trim(s) != ""
+	return s != "" && Trim(s) == s
 }
 
-// CheckText is a guard: it passes the text through, or panics because the caller handed it a string that's blank or just whitespace, which is a bug in the caller. Ask IsText first about a string from outside.
+// CheckText is a guard: it passes the text through, or panics because the caller handed it a string that's blank, or has whitespace at either end, which is a bug in the caller. Ask IsText first about a string from outside.
 func CheckText(s string) string {
 	if !IsText(s) {
 		panic(fmt.Sprintf("not text: %q", s))
@@ -1664,7 +1692,7 @@ func (l OutlineLimits) TextToOutline(s string) (*Outline, error) {
 	var lines []string
 	for _, line := range strings.Split(s, "\n") { // split at the line feed alone, rather than at every line ending unicode knows
 		line = strings.TrimSuffix(line, "\r") // accept both \r\n and \n line endings
-		if IsText(line) && !strings.HasPrefix(strings.TrimLeft(line, " \t"), "#") {
+		if Trim(line) != "" && !strings.HasPrefix(strings.TrimLeft(line, " \t"), "#") {
 			lines = append(lines, line) // skip blank lines, and lines that are only a comment, at any indent
 		}
 	}

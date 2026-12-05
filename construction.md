@@ -32,6 +32,8 @@ The protocol's canonical names are the JavaScript edition's, and each edition sp
 | JavaScript | Python | Rust | Go |
 |---|---|---|---|
 | `isInt(i)`, `checkInt(i)` | `is_int(i)`, `check_int(i)` | `is_int(i)`, `check_int(i)` | `IsInt(i)`, `CheckInt(i)` |
+| `isInt0(i)`, `checkInt0(i)` | `is_int0(i)`, `check_int0(i)` | `is_int0(i)`, `check_int0(i)` | `IsInt0(i)`, `CheckInt0(i)` |
+| `isInt1(i)`, `checkInt1(i)` | `is_int1(i)`, `check_int1(i)` | `is_int1(i)`, `check_int1(i)` | `IsInt1(i)`, `CheckInt1(i)` |
 | `isString(s)`, `checkString(s)` | `is_string(s)`, `check_string(s)` | `is_string(s)`, `check_string(s)` | `IsString(s)`, `CheckString(s)` |
 | `isText(s)`, `checkText(s)`, `trim(s)` | `is_text(s)`, `check_text(s)`, `trim(s)` | `is_text(s)`, `check_text(s)`, `trim(s)` | `IsText(s)`, `CheckText(s)`, `Trim(s)` |
 | `cut(s, tag)`, `cutLast`, `cut2`, `cutAfterLast` | `cut(s, tag)`, answering a `Cut`, … | `cut(s, tag)`, answering a `Cut`, … | `Cut(s, tag)`, answering a `CutResult`, … |

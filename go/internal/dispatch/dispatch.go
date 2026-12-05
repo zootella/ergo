@@ -22,6 +22,14 @@ func Call(name string, args []any) (result any, err error) {
 		return ergo.IsInt(integer(args, 0)), nil
 	case "checkInt":
 		return ergo.CheckInt(integer(args, 0)), nil
+	case "isInt0":
+		return ergo.IsInt0(integer(args, 0)), nil
+	case "checkInt0":
+		return ergo.CheckInt0(integer(args, 0)), nil
+	case "isInt1":
+		return ergo.IsInt1(integer(args, 0)), nil
+	case "checkInt1":
+		return ergo.CheckInt1(integer(args, 0)), nil
 	case "isString":
 		return ergo.IsString(text(args, 0)), nil
 	case "checkString":

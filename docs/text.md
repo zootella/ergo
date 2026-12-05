@@ -1,6 +1,6 @@
 # Text
 
-A string is a type, and text is a string that holds something. `isString` asks only whether a value is a string at all, blank and whitespace included. `isText` asks whether a string has at least one character that isn't whitespace, so `"a"` and `" a "` are text, while `""`, `" "`, and a tab and a newline aren't. `trim` takes whitespace off both ends.
+A string is a type, and text is a string that holds something. `isString` asks only whether a value is a string at all, blank and whitespace included. `isText` asks whether a string isn't blank and has no whitespace at the start or the end, so `"a"` and `"a b"` are text, while `""`, `" "`, `" a "`, and a line still carrying its newline aren't. Whitespace inside is part of the text. Text is a value that's already clean, one that `trim` would hand back unchanged. A value where a space at either end is content, like a password, isn't text; ask `isString` about it, and then whatever else matters. `trim` takes whitespace off both ends.
 
 :::tabs key:lang
 == JavaScript

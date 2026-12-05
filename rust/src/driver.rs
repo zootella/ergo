@@ -11,6 +11,10 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
     match call {
         "isInt" => Ok(json!(crate::is_int(integer(args, 0)?))),
         "checkInt" => Ok(json!(crate::check_int(integer(args, 0)?))),
+        "isInt0" => Ok(json!(crate::is_int0(integer(args, 0)?))),
+        "checkInt0" => Ok(json!(crate::check_int0(integer(args, 0)?))),
+        "isInt1" => Ok(json!(crate::is_int1(integer(args, 0)?))),
+        "checkInt1" => Ok(json!(crate::check_int1(integer(args, 0)?))),
         "isString" => Ok(json!(crate::is_string(text(args, 0)?))),
         "checkString" => Ok(json!(crate::check_string(text(args, 0)?))),
         "isText" => Ok(json!(crate::is_text(text(args, 0)?))),

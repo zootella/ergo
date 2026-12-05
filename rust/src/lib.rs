@@ -7,6 +7,8 @@ pub mod driver;
 // int
 
 // An integer in ergo is one every edition holds exactly: a whole number from -(2^53 - 1) through 2^53 - 1, JavaScript's safe range. Past it, a double can't tell one integer from the next, so a number that crossed from Rust or Go into a page could quietly change. is_int asks whether a value is one, and asking never panics, so a number from outside can be asked about first; check_int is the guard that enforces the same answer.
+//
+// There are three ranges, each with its pair, and all three stop at the same ceiling. An int is any integer in the range, negatives included. An int0 is zero or more, like a count, a size, or a tick. An int1 is one or more, like a quantity, or the tick of something that happened. They're checked at runtime by type and value together, the way a language with range types would declare them. Every check returns the value it was given, to check and use it in one place; never test that return, as check_int0(0) is 0.
 
 /// The largest integer a double holds along with every integer below it, 2^53 - 1.
 const INT_CEILING: i64 = (1 << 53) - 1;
@@ -31,9 +33,49 @@ pub fn check_int(i: i64) -> i64 {
     i
 }
 
+/// True if `i` is an integer that's zero or more, like a count, a size, or a tick. Never panics.
+///
+/// ```
+/// assert!(zootella_ergo::is_int0(0));
+/// assert!(!zootella_ergo::is_int0(-1));
+/// ```
+pub fn is_int0(i: i64) -> bool {
+    is_int(i) && i >= 0
+}
+
+/// A guard: pass an integer that's zero or more through, or panic because the caller handed us something else.
+///
+/// # Panics
+///
+/// Panics if `i` is negative or past 2^53 - 1, which is a bug in the caller. Ask [`is_int0`] first about a number from outside.
+pub fn check_int0(i: i64) -> i64 {
+    assert!(is_int0(i), "not an integer zero or more: {i}");
+    i
+}
+
+/// True if `i` is an integer that's one or more, like a quantity, or the tick of something that happened. Never panics.
+///
+/// ```
+/// assert!(zootella_ergo::is_int1(1));
+/// assert!(!zootella_ergo::is_int1(0));
+/// ```
+pub fn is_int1(i: i64) -> bool {
+    is_int(i) && i >= 1
+}
+
+/// A guard: pass an integer that's one or more through, or panic because the caller handed us something else.
+///
+/// # Panics
+///
+/// Panics if `i` is less than one or past 2^53 - 1, which is a bug in the caller. Ask [`is_int1`] first about a number from outside.
+pub fn check_int1(i: i64) -> i64 {
+    assert!(is_int1(i), "not an integer one or more: {i}");
+    i
+}
+
 // text
 
-// A string is a type, and text is a string that holds something. is_string asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. is_text asks about what's inside: a string with at least one character that isn't whitespace, so "a" and " a " are text, while "", " ", and a tab and a newline aren't.
+// A string is a type, and text is a string that holds something. is_string asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. is_text asks about what's inside: a string that isn't blank, with no whitespace at the start or the end, so "a" and "a b" are text, while "", " ", " a ", and a line still carrying its newline aren't. Whitespace inside is part of the text, of any kind and amount. Text is a value that's already clean, one that trim would hand back unchanged, so code that holds text never has to wonder whether to trim it. A value where a space at either end is content, like a password, isn't text; ask is_string about it, and then whatever else matters.
 //
 // Whitespace means one thing everywhere in ergo: the 25 characters on Unicode's White_Space list, and trim takes them off both ends of a string. Each platform's own trim keeps a list of its own. JavaScript's differs from Unicode's at exactly two characters of the 1,112,064: it trims the byte order mark, U+FEFF, which Unicode doesn't call whitespace, and keeps the next line control, U+0085, which Unicode does. Python's strip also trims the four separator controls, U+001C through U+001F, and Rust's trim and Go's TrimSpace follow Unicode's list already, so here trim is Rust's own. So ergo uses Unicode's list in every edition, and trim, is_text, and deindent agree everywhere about what whitespace is.
 //
@@ -75,8 +117,8 @@ pub fn check_string(s: &str) -> &str {
 // /*  .--------'   /   |                                                   */
 // /* (       .----'    |   *************************************************/
 // /*  \ <`.  \         |   */
-// /*   \ \ `. \        |   */  Make sure s is a string that has some text,
-// /*    \ \  `.`.      |   */  meaning it's not blank, and not just space
+// /*   \ \ `. \        |   */  Make sure s is text: a string that isn't blank,
+// /*    \ \  `.`.      |   */  with no whitespace at the start or the end
 // /*     \ \   `.`.    |   */
 // /*      \ \    `.`.  |   */
 // /*       \ \     `.`.|   */
@@ -90,17 +132,17 @@ pub fn check_string(s: &str) -> &str {
 // /*       g o o d w i n   */
 // /*                       */
 // /*************************/
-/// True if `s` is text: a string with at least one character that isn't whitespace, so " a " is text and " " isn't. Never panics.
+/// True if `s` is text: a string that isn't blank, with no whitespace at the start or the end, so "a b" is text and " a " isn't. Never panics.
 ///
 /// ```
-/// assert!(zootella_ergo::is_text(" a "));
-/// assert!(!zootella_ergo::is_text(" "));
+/// assert!(zootella_ergo::is_text("a b"));
+/// assert!(!zootella_ergo::is_text(" a "));
 /// ```
 pub fn is_text(s: &str) -> bool {
-    !trim(s).is_empty()
+    !s.is_empty() && trim(s) == s
 }
 
-/// A guard: pass the text through, or panic because the caller handed us a string that's blank or just whitespace.
+/// A guard: pass the text through, or panic because the caller handed us a string that's blank, or has whitespace at either end.
 ///
 /// # Panics
 ///
@@ -2552,7 +2594,9 @@ fn outline_from_text(s: &str, limits: &OutlineLimits) -> Result<Outline, Outline
     let lines: Vec<&str> = s
         .split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
-        .filter(|line| is_text(line) && !line.trim_start_matches([' ', '\t']).starts_with('#'))
+        .filter(|line| {
+            !trim(line).is_empty() && !line.trim_start_matches([' ', '\t']).starts_with('#')
+        })
         .collect();
     if lines.is_empty() {
         return Err(OutlineError(format!("no outline in {s:?}")));

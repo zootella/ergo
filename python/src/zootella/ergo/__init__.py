@@ -187,6 +187,8 @@ from blake3 import blake3 as _blake3
 # int
 
 # An integer in ergo is one every edition holds exactly: a whole number from -(2^53 - 1) through 2^53 - 1, JavaScript's safe range. Past it, a double can't tell one integer from the next, so a number that crossed from Rust or Go into a page could quietly change. is_int asks whether a value is one, and asking never raises, so a number from outside can be asked about first; check_int is the guard that enforces the same answer.
+#
+# There are three ranges, each with its pair, and all three stop at the same ceiling. An int is any integer in the range, negatives included. An int0 is zero or more, like a count, a size, or a tick. An int1 is one or more, like a quantity, or the tick of something that happened. They're checked at runtime by type and value together, the way a language with range types would declare them. Every check returns the value it was given, to check and use it in one place; never test that return, as check_int0(0) is 0.
 
 # the largest integer a double holds along with every integer below it
 _int_ceiling = 2**53 - 1
@@ -209,9 +211,33 @@ def check_int(i: int) -> int:
     return i
 
 
+def is_int0(i: object) -> bool:
+    """True if i is an integer that's zero or more, like a count, a size, or a tick; never raises."""
+    return is_int(i) and i >= 0
+
+
+def check_int0(i: int) -> int:
+    """A guard: pass an integer that's zero or more through, or raise because the caller handed us something else."""
+    if not is_int0(i):
+        raise ValueError(f"not an integer zero or more: {i!r}")
+    return i
+
+
+def is_int1(i: object) -> bool:
+    """True if i is an integer that's one or more, like a quantity, or the tick of something that happened; never raises."""
+    return is_int(i) and i >= 1
+
+
+def check_int1(i: int) -> int:
+    """A guard: pass an integer that's one or more through, or raise because the caller handed us something else."""
+    if not is_int1(i):
+        raise ValueError(f"not an integer one or more: {i!r}")
+    return i
+
+
 # text
 
-# A string is a type, and text is a string that holds something. is_string asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. is_text asks about what's inside: a string with at least one character that isn't whitespace, so "a" and " a " are text, while "", " ", and a tab and a newline aren't.
+# A string is a type, and text is a string that holds something. is_string asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. is_text asks about what's inside: a string that isn't blank, with no whitespace at the start or the end, so "a" and "a b" are text, while "", " ", " a ", and a line still carrying its newline aren't. Whitespace inside is part of the text, of any kind and amount. Text is a value that's already clean, one that trim would hand back unchanged, so code that holds text never has to wonder whether to trim it. A value where a space at either end is content, like a password, isn't text; ask is_string about it, and then whatever else matters.
 #
 # Whitespace means one thing everywhere in ergo: the 25 characters on Unicode's White_Space list, and trim takes them off both ends of a string. Each platform's own trim keeps a list of its own. JavaScript's differs from Unicode's at exactly two characters of the 1,112,064: it trims the byte order mark, U+FEFF, which Unicode doesn't call whitespace, and keeps the next line control, U+0085, which Unicode does. Python's strip also trims the four separator controls, U+001C through U+001F, and Rust's trim and Go's TrimSpace follow Unicode's list already. So ergo uses Unicode's list in every edition, and trim, is_text, and deindent agree everywhere about what whitespace is.
 #
@@ -271,8 +297,8 @@ def check_string(s: str) -> str:
 # /*  .--------'   /   |                                                   */
 # /* (       .----'    |   *************************************************/
 # /*  \ <`.  \         |   */
-# /*   \ \ `. \        |   */  Make sure s is a string that has some text,
-# /*    \ \  `.`.      |   */  meaning it's not blank, and not just space
+# /*   \ \ `. \        |   */  Make sure s is text: a string that isn't blank,
+# /*    \ \  `.`.      |   */  with no whitespace at the start or the end
 # /*     \ \   `.`.    |   */
 # /*      \ \    `.`.  |   */
 # /*       \ \     `.`.|   */
@@ -289,12 +315,12 @@ def check_string(s: str) -> str:
 
 
 def is_text(s: object) -> bool:
-    """True if s is text: a string with at least one character that isn't whitespace, so " a " is text and " " isn't; never raises."""
-    return is_string(s) and len(trim(s)) > 0
+    """True if s is text: a string that isn't blank, with no whitespace at the start or the end, so "a b" is text and " a " isn't; never raises."""
+    return is_string(s) and s != "" and trim(s) == s
 
 
 def check_text(s: str) -> str:
-    """A guard: pass the text through, or raise because the caller handed us a string that's blank or just whitespace, or something that isn't a string at all."""
+    """A guard: pass the text through, or raise because the caller handed us a string that's blank, or has whitespace at either end, or something that isn't a string at all."""
     if not is_text(s):
         raise ValueError(f"not text: {s!r}")
     return s  # pass the text through
@@ -422,7 +448,7 @@ _size_units = [" KB", " MB", " GB", " TB", " PB", " EB", " ZB", " YB"]
 def say_size4(n: int) -> str:
     """Say a count of bytes in four digits or less with a unit, like "1 byte", "2 bytes", or "117 MB". The count rounds down.
 
-    n is a count, a whole number zero or more within the integer ceiling, and anything else raises ValueError, so ask is_int(n) and n >= 0 first about a number from outside.
+    n is a count, a whole number zero or more within the integer ceiling, and anything else raises ValueError, so ask is_int0(n) first about a number from outside.
     """
     # a fraction of a byte, or a negative count, is a bug in the caller, which should have made it whole
     _check_count(n)
@@ -1126,7 +1152,7 @@ def _check_data(d: object) -> Data:
 
 def _check_count(n: object) -> int:
     """A guard: pass a count through, zero or more within the integer ceiling, or raise; a bool is an int in python, and never a count."""
-    # is_int(n) and n >= 0, the question a caller asks first, written out here since a call in python costs more than the question
+    # is_int0(n), the question a caller asks first, written out here since a call in python costs more than the question
     if not (isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= _int_ceiling):
         raise ValueError(f"not a count: {n!r}")
     return n
@@ -1926,7 +1952,9 @@ def text_to_outline(s: str, limits: OutlineLimits = OUTLINE_LIMITS) -> Outline:
     # accept both \r\n and \n line endings, splitting at the line feed alone rather than with splitlines, which would also break at the other line endings unicode knows
     lines = [line.removesuffix("\r") for line in s.split("\n")]
     # skip blank lines, and lines that are only a comment, at any indent
-    lines = [line for line in lines if is_text(line) and not re.match(r"[ \t]*#", line)]
+    lines = [
+        line for line in lines if trim(line) != "" and not re.match(r"[ \t]*#", line)
+    ]
     if not lines:
         raise ValueError(f"no outline in {s!r}")
 
@@ -2320,7 +2348,7 @@ def span_decode(data: Data, offset: int) -> Span:
 
 def _span_encode(n: int) -> bytes:
     """A size as a span's bytes, at most 4."""
-    # is_int(n) and n >= 0 and under the cap, written out the way _check_count is; max 268,435,455 (~256 MB)
+    # is_int0(n) and under the cap, written out the way _check_count is; max 268,435,455 (~256 MB)
     if not (isinstance(n, int) and not isinstance(n, bool) and 0 <= n < 0x10000000):
         raise ValueError(f"not a size a span can hold: {n!r}")
     b = bytearray()
