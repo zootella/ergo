@@ -73,6 +73,38 @@ pub fn check_int1(i: i64) -> i64 {
     i
 }
 
+/// An integer to text and back, with a round trip check: an integer has exactly one text, the numerals a person would write, with a minus sign in front of a negative, so "5", "0", and "-12" read, and "05", "+5", " 5", "5.0", and "1e3" don't.
+///
+/// ```
+/// assert_eq!(zootella_ergo::int_to_text(-12), "-12");
+/// ```
+///
+/// # Panics
+///
+/// Panics if `i` is past 2^53 - 1 either way, which is a bug in the caller. Ask [`is_int`] first about a number from outside.
+pub fn int_to_text(i: i64) -> String {
+    check_int(i).to_string() // Convert.
+}
+
+/// Read text back to its integer, or a [`ParseError`] because the text isn't exactly what [`int_to_text`] writes.
+///
+/// ```
+/// assert_eq!(zootella_ergo::text_to_int("-12"), Ok(-12));
+/// assert!(zootella_ergo::text_to_int("05").is_err());
+/// ```
+pub fn text_to_int(s: &str) -> Result<i64, ParseError> {
+    read_int(s).ok_or_else(|| ParseError(s.to_string()))
+}
+
+/// The integer text holds, or None.
+fn read_int(s: &str) -> Option<i64> {
+    let i: i64 = s.parse().ok()?; // Convert, in base10.
+    if !is_int(i) || i.to_string() != s {
+        return None; // Check round trip, which turns away everything parse is lenient about.
+    }
+    Some(i)
+}
+
 // text
 
 // A string is a type, and text is a string that holds something. is_string asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. is_text asks about what's inside: a string that isn't blank, with no whitespace at the start or the end, so "a" and "a b" are text, while "", " ", " a ", and a line still carrying its newline aren't. Whitespace inside is part of the text, of any kind and amount. Text is a value that's already clean, one that trim would hand back unchanged, so code that holds text never has to wonder whether to trim it. A value where a space at either end is content, like a password, isn't text; ask is_string about it, and then whatever else matters.
@@ -159,6 +191,89 @@ pub fn check_text(s: &str) -> &str {
 /// ```
 pub fn trim(s: &str) -> &str {
     s.trim()
+}
+
+/// True if `s` is not blank and only numerals 0-9, can start 0; [`is_numerals_length`] also asks for an exact length. Never panics.
+///
+/// ```
+/// assert!(zootella_ergo::is_numerals("012345"));
+/// assert!(!zootella_ergo::is_numerals("12a"));
+/// ```
+pub fn is_numerals(s: &str) -> bool {
+    if !is_text(s) {
+        return false; // Blank.
+    }
+    if !s.bytes().all(|c| c.is_ascii_digit()) {
+        return false; // Not all numerals.
+    }
+    true
+}
+
+/// True if `s` is numerals, and exactly `length` of them. Never panics.
+///
+/// ```
+/// assert!(zootella_ergo::is_numerals_length("012345", 6));
+/// assert!(!zootella_ergo::is_numerals_length("12345", 6));
+/// ```
+pub fn is_numerals_length(s: &str, length: usize) -> bool {
+    is_numerals(s) && s.len() == length // Required length wrong.
+}
+
+/// A guard: `s` must be one or many numerals; [`check_numerals_length`] also requires a length.
+///
+/// # Panics
+///
+/// Panics if `s` isn't numerals, which is a bug in the caller. Ask [`is_numerals`] first about a string from outside.
+pub fn check_numerals(s: &str) -> &str {
+    assert!(is_numerals(s), "not numerals: {s:?}");
+    s
+}
+
+/// A guard: `s` must be exactly `length` numerals.
+///
+/// # Panics
+///
+/// Panics if `s` isn't numerals, or isn't that long, which is a bug in the caller. Ask [`is_numerals_length`] first about a string from outside.
+pub fn check_numerals_length(s: &str, length: usize) -> &str {
+    assert!(is_numerals_length(s, length), "not numerals: {s:?}");
+    s
+}
+
+/// Remove all characters but the numerals 0-9.
+///
+/// ```
+/// assert_eq!(zootella_ergo::take_numerals("4539 5787 6362 1486"), "4539578763621486");
+/// ```
+pub fn take_numerals(s: &str) -> String {
+    check_string(s)
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect()
+}
+
+/// True if the numerals in `s` pass the Luhn checksum, the one the last digit of a card number is chosen to satisfy. Never panics: text that isn't numerals doesn't pass.
+///
+/// ```
+/// assert!(zootella_ergo::is_luhn("79927398713"));
+/// assert!(!zootella_ergo::is_luhn("79927398714"));
+/// ```
+pub fn is_luhn(s: &str) -> bool {
+    if !is_numerals(s) {
+        return false; // Make sure s is one or more numerals.
+    }
+    let digits = s.bytes().rev().map(|d| u32::from(d - b'0')); // Turn s like "12345" into [5, 4, 3, 2, 1].
+    let mut sum = 0;
+    for (i, mut digit) in digits.enumerate() {
+        if i % 2 == 1 {
+            // For the inner stripe color digits.
+            digit *= 2; // Double.
+            if digit > 9 {
+                digit -= 9; // If there are two digits like 12 sum them like 3.
+            }
+        }
+        sum += digit;
+    }
+    sum % 10 == 0 // If ends with a 0 Hans Peter Luhn says looks good.
 }
 
 // cut finds a tag in text and cuts the text around it: what's before, the tag itself, and what's after, along with whether it found the tag at all. cut_last does the same from the end, cut2 finds two tags in order and the middle between them, and cut_after_last is for text whose shape you already know, answering what comes after the last tag, and panicking when the tag isn't there.
@@ -730,7 +845,7 @@ pub struct ParseError(pub String);
 
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "not a text form of a tick: {:?}", self.0)
+        write!(f, "not text this reader reads: {:?}", self.0)
     }
 }
 
@@ -830,7 +945,7 @@ fn days(y: i64, m: u32, d: u32) -> i64 {
 
 /// The number a text of numerals 0 through 9 names, or None if it's blank, has anything else in it, or is too long for a u32.
 fn numerals(s: &str) -> Option<u32> {
-    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+    if !is_numerals(s) {
         return None;
     }
     s.parse().ok()
@@ -1555,6 +1670,82 @@ fn base62_to_bytes(s: &str) -> Result<Vec<u8>, DataError> {
     round_trip("base62", s, b.array().to_vec(), bytes_to_base62) // which refuses a last character with bits that belong to no byte
 }
 
+/// Ascii order, for integers, below.
+const ALPHABET62_INT: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+/// Express integers the user may see, like a tick count in the location bar, in base62.
+///
+/// ```
+/// assert_eq!(zootella_ergo::int_to_base62(1_716_404_608_909), "UDX0oqz");
+/// ```
+///
+/// # Panics
+///
+/// Panics if `i` is negative or past 2^53 - 1, which is a bug in the caller. Ask [`is_int0`] first about a number from outside.
+pub fn int_to_base62(i: i64) -> String {
+    check_int0(i);
+    if i == 0 {
+        return char::from(ALPHABET62_INT[0]).to_string();
+    }
+    let mut remaining = i;
+    let mut s = String::new();
+    while remaining > 0 {
+        // Loop until there's no quantity remaining to encode.
+        s.insert(0, char::from(ALPHABET62_INT[(remaining % 62) as usize])); // Prefix s with the character the distance into alphabet of the base62 remainder.
+        remaining /= 62; // Move 62x larger.
+    }
+    s
+}
+
+/// Read an integer back from base62, or a [`ParseError`] because the text isn't exactly what [`int_to_base62`] writes.
+///
+/// ```
+/// assert_eq!(zootella_ergo::base62_to_int("UDX0oqz"), Ok(1_716_404_608_909));
+/// assert!(zootella_ergo::base62_to_int("01").is_err());
+/// ```
+pub fn base62_to_int(s: &str) -> Result<i64, ParseError> {
+    let refused = || ParseError(s.to_string());
+    let mut i: i64 = 0;
+    for c in s.bytes() {
+        let digit = ALPHABET62_INT.iter().position(|&x| x == c);
+        let digit = digit.ok_or_else(refused)? as i64; // A character outside the alphabet.
+        i = i
+            .checked_mul(62)
+            .and_then(|i| i.checked_add(digit))
+            .ok_or_else(refused)?; // Text so long its number is past what 64 bits hold.
+    }
+    if !is_int0(i) || int_to_base62(i) != s {
+        return Err(refused()); // Perform round-trip check, which turns away blank text too.
+    }
+    Ok(i)
+}
+
+/// Given an integer seed like 12345 and a byte size, make random-looking but deterministic and repeatable data.
+///
+/// ```
+/// assert_eq!(zootella_ergo::mulberry_data(12345, 6).base16(), "c578cffa0051");
+/// ```
+pub fn mulberry_data(seed: u32, size: usize) -> Data {
+    let mut s = seed; // The generator's state is 32 bits, so a seed is too.
+    let mut rng = move || {
+        // Mulberry32 is a well-known small PRNG by Tommy Ettinger from 2018.
+        s = s.wrapping_add(0x6d2b_79f5);
+        let mut t = s;
+        t = (t ^ (t >> 15)).wrapping_mul(t | 1);
+        t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
+        t ^ (t >> 14)
+    };
+    let mut a = vec![0u8; size];
+    let mut v = 0u32;
+    for (i, byte) in a.iter_mut().enumerate() {
+        if i % 4 == 0 {
+            v = rng(); // Generate a new 32-bit value every 4 bytes.
+        }
+        *byte = (v >> ((i % 4) * 8)) as u8; // Extract the appropriate byte from the 32-bit value.
+    }
+    Data::from(a)
+}
+
 // bin
 
 /// A set number of bytes, which you add a byte or a Data at a time until it's full. It's how to assemble bytes whose size you know before you start, and refusing to hold more than that catches a mistake in the prediction.
@@ -1671,6 +1862,37 @@ pub fn blake3(data: &Data) -> Data {
 /// ```
 pub fn hash_text(s: &str) -> String {
     sha256(&Data::from_text(s)).base32()
+}
+
+/// The SHA-256 hash value is 32 bytes.
+pub const HASH_SIZE: usize = 32;
+
+/// Which is 52 characters in base 32 without padding.
+pub const HASH_LENGTH: usize = 52;
+
+/// True if `s` is what a SHA-256 hash looks like in base32, a direct test with no decode. Never panics.
+///
+/// ```
+/// assert!(zootella_ergo::is_hash(&zootella_ergo::hash_text("hello")));
+/// assert!(!zootella_ergo::is_hash("hello"));
+/// ```
+pub fn is_hash(s: &str) -> bool {
+    let Some((last, rest)) = s.as_bytes().split_last() else {
+        return false;
+    };
+    s.len() == HASH_LENGTH
+        && rest.iter().all(|c| BASE32_ALPHABET.contains(c))
+        && b"AQ".contains(last) // 52 base32 characters hold 260 bits and a hash is 256, so the last character's four spare bits must be zero, leaving it A or Q.
+}
+
+/// A guard: pass a hash in base32 through, or panic because the caller handed us something that isn't one.
+///
+/// # Panics
+///
+/// Panics if `s` isn't a hash in base32, which is a bug in the caller. Ask [`is_hash`] first about a string from outside.
+pub fn check_hash(s: &str) -> &str {
+    assert!(is_hash(s), "not a hash: {s:?}");
+    s
 }
 
 /// A SHA-1 hasher, a piece at a time: [`update`](Sha1::update) with each piece in order, each a Data, then [`finalize`](Sha1::finalize) for the same Data of 20 bytes [`sha1`] gives all at once.
@@ -3191,4 +3413,1013 @@ fn quoted_bytes(s: &str) -> Option<Vec<u8>> {
         }
     }
     Some(b)
+}
+
+// random
+
+/// How many different values 53 random bits can hold, the most a number carries exactly.
+const RANDOM_RANGE: i64 = 1 << 53;
+
+/// Return a random integer between and including the given minimum and maximum.
+///
+/// Pass 0 and 1 to flip a coin, 1 and 6 to roll a dice, and so on. The bits come from the operating system's cryptographic source, and every answer in the range is equally likely.
+///
+/// ```
+/// let roll = zootella_ergo::random_between(1, 6);
+/// assert!((1..=6).contains(&roll));
+/// ```
+///
+/// # Panics
+///
+/// Panics if either number is past 2^53 - 1 either way, if `maximum` is below `minimum`, or if the range between them is too wide to count exactly, more than 2^53 - 1 answers, each a bug in the caller. Ask [`is_int`] first about numbers from outside, and [`is_int1`] about `maximum - minimum + 1`.
+pub fn random_between(minimum: i64, maximum: i64) -> i64 {
+    check_int(minimum);
+    check_int(maximum);
+    let range = maximum - minimum + 1; // How many different answers there are.
+    assert!(is_int1(range), "not a range: {minimum} to {maximum}"); // A maximum below the minimum, or a range too wide to count exactly.
+    let limit = RANDOM_RANGE / range * range; // The draws below this divide evenly among the answers; one at or past it would favor the low ones, so draw again.
+    loop {
+        let a32 = [random_u32(), random_u32()]; // Two 32-bit unsigned integers, filled with cryptographically secure random bits.
+        let r = i64::from(a32[0] % 0x20_0000) * 0x1_0000_0000 + i64::from(a32[1]); // 53 of those bits as one number: 21 from the first, above all 32 of the second.
+        if r < limit {
+            return minimum + r % range; // Fold the draw into the range, and shift.
+        }
+    }
+}
+
+/// A 32-bit unsigned integer of random bits from the operating system's cryptographic source, through getrandom, as a tag's are.
+fn random_u32() -> u32 {
+    getrandom::u32().expect("the operating system's random source is unavailable")
+}
+
+// code
+
+/// 21 letters that don't look like numbers, omitting gG~9, iI~1, lL~1, oO~0, sS~5.
+pub const PREFIX_ALPHABET: &str = "ABCDEFHJKMNPQRTUVWXYZ";
+
+/// Single letter from alphabet.
+fn prefix1(data: &Data, alphabet: &str) -> char {
+    let u = uint32(data.array(), 0);
+    let letters: Vec<char> = alphabet.chars().collect();
+    letters[u as usize % letters.len()] // 2^32 mod 21 = 4, so 4 of 21 letters are ~0.0000005% more likely (for PREFIX_ALPHABET).
+}
+
+/// One letter and one digit like "a2", 260 unique values, 50% collision after ~19 hashes.
+fn prefix2(data: &Data) -> String {
+    let a = data.array();
+    let letter = char::from(b'a' + (uint32(a, 0) % 26) as u8); // Bytes 0-3 for letter, 2^32 mod 26 = 22, ~0.0000006% bias.
+    let digits = format!("{:04}", uint32(a, 4) % 10000); // Bytes 4-7 for digits, 2^32 mod 10000 = 7296, ~0.0002% bias.
+    format!("{letter}{}", &digits[..1])
+}
+
+/// The four bytes at i in a, read as one unsigned number, big-endian.
+fn uint32(a: &[u8], i: usize) -> u32 {
+    u32::from_be_bytes([a[i], a[i + 1], a[i + 2], a[i + 3]])
+}
+
+/// Choose a letter from the given alphabet that is a result of the hash of s.
+///
+/// ```
+/// use zootella_ergo::{PREFIX_ALPHABET, otp_prefix};
+/// assert_eq!(otp_prefix("3IXdnF46zWIYmRb9TYFuw", PREFIX_ALPHABET), 'H');
+/// ```
+///
+/// # Panics
+///
+/// Panics if `s` or `alphabet` isn't text, which is a bug in the caller. Ask [`is_text`] first about a string from outside.
+pub fn otp_prefix(s: &str, alphabet: &str) -> char {
+    check_text(s);
+    check_text(alphabet);
+    prefix1(&sha256(&Data::from_text(s)), alphabet)
+}
+
+/// Generate a random numeric code avoiding starting 0 and any three in a row.
+///
+/// ```
+/// let code = zootella_ergo::otp_generate(6);
+/// assert!(zootella_ergo::is_numerals_length(&code, 6));
+/// ```
+///
+/// # Panics
+///
+/// Panics if `strength` is zero, which is a bug in the caller: a code has at least one numeral.
+pub fn otp_generate(strength: usize) -> String {
+    assert!(strength >= 1, "not an integer one or more: {strength}"); // Provide strength as the desired length, like 4 "1234" or 6 "123456".
+    let random: Vec<u32> = (0..strength).map(|_| random_u32()).collect(); // We'll modulo each random 32bit/4byte/0-4.2billion value unsigned integer into a single digit 0-9.
+    otp_pick(strength, &random)
+}
+
+/// The picking itself, a function of its inputs: the same random numbers always make the same code.
+fn otp_pick(strength: usize, random: &[u32]) -> String {
+    const TEN: [u8; 10] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    let mut i = 0;
+    let mut pick = |avoid: Option<u8>| {
+        // Pick a random number 0-9, avoiding what's given, or None to play the whole table.
+        let digits: Vec<u8> = TEN.into_iter().filter(|&d| Some(d) != avoid).collect();
+        let digit = digits[random[i] as usize % digits.len()];
+        i += 1;
+        digit
+    };
+    let mut code = vec![pick(Some(0))]; // For the first digit, we exclude 0; pick will use random's first uint32 to choose random 1-9.
+    for n in 1..strength {
+        // Loop adding remaining digits.
+        let avoid = if n >= 2 && code[n - 1] == code[n - 2] {
+            Some(code[n - 1]) // If code ends double, avoid that digit.
+        } else {
+            None
+        };
+        code.push(pick(avoid));
+    }
+    code.into_iter().map(|d| char::from(b'0' + d)).collect()
+}
+
+// time attack
+
+/// Compare two secrets in time that doesn't depend on where they differ; true if they're the same.
+///
+/// ```
+/// assert!(zootella_ergo::same_text("password12345", "password12345"));
+/// assert!(!zootella_ergo::same_text("password12345", "Password12345"));
+/// ```
+///
+/// # Panics
+///
+/// Panics if either secret is blank, nothing but whitespace, so two missing values never match; that's a bug in the caller. Ask whether [`trim`] leaves anything first about a string from outside.
+pub fn same_text(s1: &str, s2: &str) -> bool {
+    check_string(s1);
+    check_string(s2); // Not check_text, because these can be secrets, where a space at either end is content.
+    assert!(!trim(s1).is_empty() && !trim(s2).is_empty(), "blank"); // Return false on different, but *panic* on a blank, so two missing values never match.
+
+    let d1 = Data::from_text(s1);
+    let d2 = Data::from_text(s2); // Normalize canonical in case the user entered the same characters with different encoding.
+
+    let b1 = format!("{}:{}", d1.size(), d1.base16());
+    let b2 = format!("{}:{}", d2.size(), d2.base16()); // Express bytes in base16 after a length prefix.
+
+    let longest = b1.len().max(b2.len());
+    let stretch = longest + random_between(1, longest as i64) as usize; // Choose a random length longer than both.
+
+    let c1 = format!("{b1:<stretch$}");
+    let c2 = format!("{b2:<stretch$}"); // Pad both to the same random longer length.
+
+    let a1 = Data::from_text(&c1);
+    let a2 = Data::from_text(&c2); // Convert each string like "2:4849  " (from "HI") to bytes.
+
+    let mut differences = 0u8; // Run a constant-time comparison down the two arrays.
+    for (x, y) in a1.array().iter().zip(a2.array()) {
+        differences |= x ^ y; // Bitwise XOR and OR avoid branching.
+    }
+    differences == 0 // Report true if we found zero differences.
+}
+
+/// A guard: panic unless the two secrets are the same, without saying either in the panic.
+///
+/// # Panics
+///
+/// Panics if the two aren't the same, or if either is blank. Ask [`same_text`] first when a difference is an ordinary answer, like a wrong password.
+pub fn check_same_text(s1: &str, s2: &str) {
+    assert!(same_text(s1, s2), "not the same");
+}
+
+// password
+
+/// How many characters a password could be drawing from if it has any lowercase letter.
+const PASSWORD_POOL_LOWER: u32 = 26;
+/// Any uppercase letter.
+const PASSWORD_POOL_UPPER: u32 = 26;
+/// Any numeral.
+const PASSWORD_POOL_NUMERALS: u32 = 10;
+/// Anything else; we assume a dozen different likely "special characters" like ~!@#$...
+const PASSWORD_POOL_OTHER: u32 = 12;
+
+/// Roughly how many bits of strength a password has, from the variety of its characters and its length; the caller decides how many is enough.
+///
+/// ```
+/// assert_eq!(zootella_ergo::password_bits("password"), 37);
+/// assert_eq!(zootella_ergo::password_bits("Password1!"), 62);
+/// ```
+pub fn password_bits(s: &str) -> u64 {
+    check_string(s);
+    let any = |test: fn(&u8) -> bool| s.bytes().any(|c| test(&c)); // Ask of the bytes, since each class is ASCII, and every byte of a character past ASCII counts as something else.
+    let pool_if = |found: bool, pool: u32| if found { pool } else { 0 };
+    let lower = pool_if(any(u8::is_ascii_lowercase), PASSWORD_POOL_LOWER);
+    let upper = pool_if(any(u8::is_ascii_uppercase), PASSWORD_POOL_UPPER);
+    let numerals = pool_if(any(u8::is_ascii_digit), PASSWORD_POOL_NUMERALS);
+    let other = pool_if(any(|c| !c.is_ascii_alphanumeric()), PASSWORD_POOL_OTHER);
+    let pool = lower + upper + numerals + other; // Add up the pools this password draws from.
+    let length = s.encode_utf16().count();
+    (length as f64 * password_pool_bits(pool)).floor() as u64 // Each character could be any in the pool; total possibilities is pool^length; log2 of that gives bits, rounded down to a whole number. Length is in UTF-16 code units in every edition, so a character outside the basic plane counts as two.
+}
+
+/// The log2 of a pool, how many bits each character drawn from it is worth. Every size the four pools add up to is written out here, each the double nearest the true log2 and the one JavaScript's Math.log2 answers, rather than asked of the platform, whose log2 may round the last bit its own way; over a long password, that bit could put the count off by one from the other editions'.
+fn password_pool_bits(pool: u32) -> f64 {
+    match pool {
+        10 => std::f64::consts::LOG2_10,
+        12 => 3.584962500721156,
+        22 => 4.459431618637297,
+        26 => 4.700439718141092,
+        36 => 5.169925001442312,
+        38 => 5.247927513443585,
+        48 => 5.584962500721156,
+        52 => 5.700439718141092,
+        62 => 5.954196310386875,
+        74 => 6.20945336562895,
+        _ => f64::from(pool.max(1)).log2(), // A pool of nothing counts as 1, for no bits, and a power of two like 64 has a log2 every platform answers exactly.
+    }
+}
+
+/// PBKDF2 uses 16 bytes of salt.
+const PASSWORD_SALT_SIZE: usize = 16;
+/// And produces 32 byte values (same as HASH_SIZE).
+const PASSWORD_HASH_SIZE: usize = 32;
+
+/// Hash a password for keeping, with PBKDF2 over SHA-256 for the given number of iterations and 16 bytes of salt; answers a Data of 32 bytes.
+///
+/// ```
+/// use zootella_ergo::{Data, password_hash};
+/// let salt = Data::from_base16("56075ae26ddbabe8ea29b91ee3819a08").unwrap();
+/// assert_eq!(password_hash("hi", 1000, &salt).array()[..4], [0x44, 0x5b, 0xaf, 0xd3]);
+/// ```
+///
+/// # Panics
+///
+/// Panics if the password is blank, nothing but whitespace, if `iterations` is zero, or if the salt isn't 16 bytes, each a bug in the caller.
+pub fn password_hash(password_text: &str, iterations: u32, salt_data: &Data) -> Data {
+    check_string(password_text); // Not check_text, because a space at the start or end of a password is part of the password.
+    assert!(!trim(password_text).is_empty(), "blank password"); // So refuse only a password with nothing in it, and keep it out of the panic.
+    assert!(iterations >= 1, "not an integer one or more: {iterations}");
+    let salt_size = salt_data.size();
+    assert!(salt_size == PASSWORD_SALT_SIZE, "salt of {salt_size} bytes");
+    // (1) Data uses normalization Form C, canonical composition so if a returning user enters the same characters with a different composition, the bytes in d1 will still match.
+    // (2) SHA256 the cleartext password bytes once so the message data we give to PBKDF2 is always the same length; both good form and necessary for a speed measurement made on one password to apply to another.
+    // (3) And then, run d2 through all the PBKDF2 iterations.
+    let d1 = Data::from_text(password_text);
+    let d2 = sha256(&d1);
+    pbkdf2(iterations, salt_data, &d2) // The hash as a Data, for the caller to write in whatever encoding it keeps hashes in.
+}
+
+/// Helper function which does PBKDF2.
+fn pbkdf2(iterations: u32, salt_data: &Data, message_data: &Data) -> Data {
+    let mut derived = [0u8; PASSWORD_HASH_SIZE]; // 256 bits.
+    // Derive the bits using PBKDF2 with the given salt and number of iterations.
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(
+        message_data.array(),
+        salt_data.array(),
+        iterations,
+        &mut derived,
+    ); // The Password Based Key Derivation Function 2, from the fine folks at RSA Laboratories.
+    Data::from_array(&derived)
+}
+
+// symmetric
+
+/// 256-bit AES, only slightly slower than 128, and the strongest ever.
+const SYMMETRIC_STRENGTH: usize = 256;
+/// 12 byte initialization vector for AES-GCM, random for each encryption and kept plain with the ciphertext.
+const SYMMETRIC_VECTOR_SIZE: usize = 12;
+
+/// Make a new key for [`encrypt_data`] and [`decrypt_data`], 32 random bytes in a Data.
+pub fn symmetric_make_key() -> Data {
+    Data::random(SYMMETRIC_STRENGTH / 8) // Do this once per application instance launch. The length is 64 base16 characters.
+}
+
+/// Encrypt a Data with a key, AES-256-GCM; the answer is a fresh 12 byte initialization vector and then the cipher bytes, so it's different every time.
+///
+/// ```
+/// use zootella_ergo::{Data, decrypt_data, encrypt_data, symmetric_make_key};
+/// let key = symmetric_make_key();
+/// let plain = Data::from_text("hello");
+/// let cipher = encrypt_data(&key, &plain);
+/// assert_eq!(cipher.size(), 12 + 5 + 16); // the vector, the message, and the tag
+/// assert_eq!(decrypt_data(&key, &cipher), Ok(plain));
+/// ```
+///
+/// # Panics
+///
+/// Panics if the key isn't 32 bytes, which is a bug in the caller, or if the plain data is past the 64 GB that AES-GCM encrypts under one vector.
+pub fn encrypt_data(key_data: &Data, plain_data: &Data) -> Data {
+    let key = symmetric_import_key(key_data);
+    symmetric_encrypt(&key, plain_data)
+}
+
+/// Decrypt what [`encrypt_data`] made, with the same key; answers a [`DecryptError`] if the key is wrong or a byte has changed.
+///
+/// # Panics
+///
+/// Panics if the key isn't 32 bytes, which is a bug in the caller.
+pub fn decrypt_data(key_data: &Data, cipher_data: &Data) -> Result<Data, DecryptError> {
+    let key = symmetric_import_key(key_data);
+    symmetric_decrypt(&key, cipher_data)
+}
+
+/// Bytes [`decrypt_data`] refused, because they aren't what [`encrypt_data`] made with this key: the key is another one, a byte has changed, or some are missing. It carries nothing of the key or the bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DecryptError;
+
+impl std::fmt::Display for DecryptError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "not data this key encrypted")
+    }
+}
+
+impl std::error::Error for DecryptError {}
+
+/// Do this once per script run, not every time a function that needs it is called!
+fn symmetric_import_key(key_data: &Data) -> aes_gcm::Aes256Gcm {
+    let size = key_data.size();
+    assert!(size == SYMMETRIC_STRENGTH / 8, "a key of {size} bytes");
+    <aes_gcm::Aes256Gcm as aes_gcm::KeyInit>::new_from_slice(key_data.array())
+        .expect("a key of 32 bytes")
+}
+
+/// Encrypt with an imported key, answering the stored data, initialization vector followed by cipher bytes.
+fn symmetric_encrypt(key: &aes_gcm::Aes256Gcm, plain_data: &Data) -> Data {
+    use aes_gcm::aead::Aead;
+    let vector = Data::random(SYMMETRIC_VECTOR_SIZE); // Every encrypt operation has its own initialization vector of 12 secure random bytes.
+    let nonce = vector.array().try_into().expect("a vector of 12 bytes");
+    let cipher = key
+        .encrypt(nonce, plain_data.array())
+        .expect("plain data AES-GCM can encrypt under one vector");
+    let cipher = Data::from(cipher);
+    let mut store_bin = Bin::new(vector.size() + cipher.size());
+    store_bin.add(&vector); // It's ok to keep the initialization vector with the cipher bytes, pack them together for storage.
+    store_bin.add(&cipher);
+    store_bin.data()
+}
+
+/// Stored data that is initialization vector followed by cipher bytes.
+fn symmetric_decrypt(key: &aes_gcm::Aes256Gcm, store_data: &Data) -> Result<Data, DecryptError> {
+    use aes_gcm::aead::Aead;
+    if store_data.size() < SYMMETRIC_VECTOR_SIZE {
+        return Err(DecryptError); // Too short to hold even the vector.
+    }
+    let vector = store_data.clip_view(0, SYMMETRIC_VECTOR_SIZE); // Unpack.
+    let cipher = store_data.clip_view(SYMMETRIC_VECTOR_SIZE, store_data.size());
+    let nonce = vector.array().try_into().expect("a vector of 12 bytes");
+    key.decrypt(nonce, cipher.array())
+        .map(Data::from)
+        .map_err(|_| DecryptError)
+}
+
+// hmac
+
+/// Sign a message with a shared secret, HMAC over SHA-1, answering a Data of 20 bytes; for matching what already uses it, like TOTP.
+///
+/// # Panics
+///
+/// Panics if the secret is no bytes at all, which is a bug in the caller; ask its [`size`](Data::size) first.
+pub fn hmac_sha1(secret_data: &Data, message_data: &Data) -> Data {
+    hmac_sign::<hmac::Hmac<sha1::Sha1>>(secret_data, message_data)
+}
+
+/// Sign a message with a shared secret, HMAC over SHA-256, answering a Data of 32 bytes.
+///
+/// ```
+/// use zootella_ergo::{Data, hmac_sha256};
+/// let signature = hmac_sha256(&Data::from_text("Jefe"), &Data::from_text("what do ya want for nothing?"));
+/// assert_eq!(signature.array()[..4], [0x5b, 0xdc, 0xc1, 0x46]); // RFC 4231, test case 2
+/// ```
+///
+/// # Panics
+///
+/// Panics if the secret is no bytes at all, which is a bug in the caller; ask its [`size`](Data::size) first.
+pub fn hmac_sha256(secret_data: &Data, message_data: &Data) -> Data {
+    hmac_sign::<hmac::Hmac<sha2::Sha256>>(secret_data, message_data)
+}
+
+/// Given shared secret key should be 32 bytes of random data.
+fn hmac_sign<M: hmac::Mac + hmac::KeyInit>(secret_data: &Data, message_data: &Data) -> Data {
+    assert!(secret_data.size() > 0, "blank secret"); // JavaScript's platform refuses a key of no bytes, so every edition does.
+    let mut m = <M as hmac::KeyInit>::new_from_slice(secret_data.array())
+        .expect("a secret of any size is a key"); // The keyed-Hash Message Authentication Code, by Mihir Bellare, Ran Canetti, and Hugo Krawczyk in their 1997 RFC 2104.
+    m.update(message_data.array());
+    let b = m.finalize().into_bytes();
+    // .------------------------.
+    // |\\////////       90 min |
+    // | \/  __  ______  __     |
+    // |    /  \|\.....|/  \    |
+    // |    \__/|/_____|\__/    |
+    // | B         HMAC Secured |
+    // |    ________________    |
+    // |___/_._o________o_._\___| wtx
+    Data::from(b.to_vec())
+}
+
+// curve
+
+// The curve suite: ECDSA (Elliptic Curve Digital Signature Algorithm) signing + ECDH (Elliptic Curve Diffie-Hellman, after Whitfield Diffie and Martin Hellman's 1976 key exchange) key agreement, both on the NIST P-256 curve, all on RustCrypto's p256.
+//
+// Five public functions, all taking and returning Data objects:
+// curve_make_signing_keys()                     generate an ECDSA P-256 keypair for signing, returns CurveKeys {public_key, private_key}
+// curve_sign(key, message)                      sign a message with a private key, returns signature Data
+// curve_verify(key, signature, message)         verify a signature with a public key, returns boolean
+// curve_make_agreement_keys()                   generate an ECDH P-256 keypair for key agreement, returns CurveKeys {public_key, private_key}
+// curve_derive(my_private_key, their_public_key)  derive a shared 32 byte secret from two parties' keys
+//
+// A key is plain bytes in a Data, the numbers themselves, so it means the same thing in any language. A P-256 key is made of 32 byte numbers. A public key is a point on the curve, written the standard way in 65 bytes: the byte 4, which says both coordinates follow in full, then x, then y. A signature is 64 bytes, the two numbers r and s. A message to sign is a Data too, so the caller decides how its text becomes bytes. A private key is 97 bytes: its own public key, then its secret number, so the first 65 bytes of a private key are the public key that goes with it.
+//
+// ECDSA and ECDH both use the P-256 curve (~128 bits of security) and SHA-256, and compose with the AES-256-GCM symmetric encryption above (encrypt_data/decrypt_data) for the sign-then-encrypt pattern.
+//
+// A key that isn't one comes back as a CurveError, whatever is wrong with it, its size included, since a key often arrives from someone else, and only the work of reading it says whether it's a point on the curve.
+
+/// Each number in a P-256 key or signature is 32 bytes, the 256 bits the curve is named for.
+const CURVE_NUMBER_SIZE: usize = 32;
+/// The byte that starts a public key, saying the point's x and y both follow in full.
+const CURVE_POINT_FULL: u8 = 4;
+/// 65 bytes: a public key is that starting byte, then x, then y.
+const CURVE_PUBLIC_SIZE: usize = 1 + 2 * CURVE_NUMBER_SIZE;
+/// 97 bytes: a private key is its own public key, then its secret number.
+const CURVE_PRIVATE_SIZE: usize = CURVE_PUBLIC_SIZE + CURVE_NUMBER_SIZE;
+/// 64 bytes: a signature is two numbers, r and then s.
+const CURVE_SIGNATURE_SIZE: usize = 2 * CURVE_NUMBER_SIZE;
+
+/// A pair of P-256 keys, which [`curve_make_signing_keys`] and [`curve_make_agreement_keys`] answer, each as bytes in a Data.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CurveKeys {
+    /// The public key, 65 bytes: the byte 4, then x, then y.
+    pub public_key: Data,
+    /// The private key, 97 bytes: the public key, then the secret number.
+    pub private_key: Data,
+}
+
+/// Bytes a curve function refused as a key, because they aren't a public key, or aren't a private key: the wrong size, not starting with the byte 4, a point that isn't on the curve, or a secret number that doesn't produce the point beside it. It says which kind of key, and nothing of the key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CurveError(pub &'static str);
+
+impl std::fmt::Display for CurveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl std::error::Error for CurveError {}
+
+/// A new ECDSA P-256 pair for signing.
+///
+/// ```
+/// use zootella_ergo::{Data, curve_make_signing_keys, curve_sign, curve_verify};
+/// let keys = curve_make_signing_keys();
+/// let message = Data::from_text("hello");
+/// let signature = curve_sign(&keys.private_key, &message).unwrap();
+/// assert_eq!(curve_verify(&keys.public_key, &signature, &message), Ok(true));
+/// ```
+pub fn curve_make_signing_keys() -> CurveKeys {
+    curve_make_keys()
+}
+
+/// A new ECDH P-256 pair for key agreement.
+///
+/// ```
+/// use zootella_ergo::{curve_derive, curve_make_agreement_keys};
+/// let (alice, bob) = (curve_make_agreement_keys(), curve_make_agreement_keys());
+/// let secret = curve_derive(&alice.private_key, &bob.public_key).unwrap();
+/// assert_eq!(curve_derive(&bob.private_key, &alice.public_key), Ok(secret));
+/// ```
+pub fn curve_make_agreement_keys() -> CurveKeys {
+    curve_make_keys()
+}
+
+/// Sign a message with a private key, returns signature Data, or a [`CurveError`] because the key isn't a private key.
+pub fn curve_sign(key: &Data, message_data: &Data) -> Result<Data, CurveError> {
+    use p256::ecdsa::signature::Signer;
+    let private_key = p256::ecdsa::SigningKey::from(curve_import_private(key)?);
+    let signature: p256::ecdsa::Signature = private_key.sign(message_data.array());
+    Ok(Data::from_array(&signature.to_bytes()))
+}
+
+/// Verify a signature with a public key, returns boolean, or a [`CurveError`] because the key isn't a public key. A signature that's wrong, or isn't a signature at all, is false, never an error.
+pub fn curve_verify(
+    key: &Data,
+    signature_data: &Data,
+    message_data: &Data,
+) -> Result<bool, CurveError> {
+    use p256::ecdsa::signature::Verifier;
+    let public_key = p256::ecdsa::VerifyingKey::from(curve_import_public(key)?);
+    if signature_data.size() != CURVE_SIGNATURE_SIZE {
+        return Ok(false); // Not the two numbers a signature is, so not a signature of anything.
+    }
+    let Ok(signature) = p256::ecdsa::Signature::from_slice(signature_data.array()) else {
+        return Ok(false); // A number that's zero, or past the order of the curve, signs nothing either.
+    };
+    Ok(public_key.verify(message_data.array(), &signature).is_ok())
+}
+
+/// Derive a shared 32 byte secret from my private key and their public key, or a [`CurveError`] because one of them isn't that kind of key.
+pub fn curve_derive(my_private_key: &Data, their_public_key: &Data) -> Result<Data, CurveError> {
+    let my_private = curve_import_private(my_private_key)?;
+    let their_public = curve_import_public(their_public_key)?;
+    let shared =
+        p256::ecdh::diffie_hellman(my_private.to_nonzero_scalar(), their_public.as_affine());
+    let bits = Data::from_array(shared.raw_secret_bytes()); // The x of the point both sides arrive at, all 256 bits of it.
+    Ok(sha256(&bits)) // Hash the raw x-coordinate to remove bias and produce a uniform key.
+}
+
+/// Make a new pair of keys, returns CurveKeys {public_key, private_key}, each as bytes in a Data.
+fn curve_make_keys() -> CurveKeys {
+    let secret = loop {
+        let number = Data::random(CURVE_NUMBER_SIZE); // A secret number is 32 random bytes, from the operating system as every random byte here is.
+        if let Ok(secret) = p256::SecretKey::from_slice(number.array()) {
+            break secret; // All but about one draw in four billion is a number the curve takes, more than zero and below its order; draw again for that one, so every secret number stays equally likely.
+        }
+    };
+    let public_key = curve_public_data(&secret);
+    let mut b = Bin::new(CURVE_PRIVATE_SIZE);
+    b.add(&public_key);
+    b.add(&Data::from_array(&secret.to_bytes())); // The public key, then the secret number.
+    CurveKeys {
+        public_key,
+        private_key: b.data(),
+    }
+}
+
+/// The public key a secret number produces, in our 65 bytes.
+fn curve_public_data(secret: &p256::SecretKey) -> Data {
+    use p256::elliptic_curve::sec1::ToEncodedPoint;
+    Data::from_array(secret.public_key().to_encoded_point(false).as_bytes()) // The standard uncompressed form of a point is exactly our 65 bytes.
+}
+
+/// Hand a public key's bytes to the p256 crate.
+fn curve_import_public(key: &Data) -> Result<p256::PublicKey, CurveError> {
+    let refused = CurveError("not a public key");
+    if key.size() != CURVE_PUBLIC_SIZE || key.get(0) != CURVE_POINT_FULL {
+        return Err(refused); // The one form we take: the right size, starting with the byte 4.
+    }
+    p256::PublicKey::from_sec1_bytes(key.array()).map_err(|_| refused) // Which refuses a point that isn't on the curve.
+}
+
+/// Hand a private key's bytes to the p256 crate, which takes just the secret number.
+fn curve_import_private(key: &Data) -> Result<p256::SecretKey, CurveError> {
+    let refused = CurveError("not a private key");
+    if key.size() != CURVE_PRIVATE_SIZE || key.get(0) != CURVE_POINT_FULL {
+        return Err(refused); // The right size, starting with a public key; and nothing of the key in the error.
+    }
+    let number = key.clip_view(CURVE_PUBLIC_SIZE, CURVE_PRIVATE_SIZE); // The secret number, after the public key.
+    let secret = p256::SecretKey::from_slice(number.array()).map_err(|_| refused)?;
+    if curve_public_data(&secret) != key.clip_view(0, CURVE_PUBLIC_SIZE) {
+        return Err(refused); // Refuse a secret number that doesn't produce the point beside it.
+    }
+    Ok(secret)
+}
+
+// rfc6238 totp
+
+// RFC 6238 defines TOTP for short-lived one-time passwords using synchronized device clocks, enabling two-factor authentication using authenticator apps that operate offline, aren't tied to a provider or centralized account system, and offer secure, portable verification. It's fantastic in that it is not tied to an Internet connection, a service provider, or even a software vendor.
+// It's strong yet usable security provided by pure cryptography, at its best.
+//
+// But there's an app for that: npm otpauth is popular and works in a web worker, but brings its own javascript implementation of cryptographic primitives, so instead Claude and me coded the specification on top of the native subtle library in 57 lines of code, below 🍅
+//
+// Also, about backup codes: Many TOTP implementations at the user level include setting backup codes, but they're not part of the standard, and we're going to use other credentials as multiple factors for account recovery instead.
+
+/// About the totp standard and our typical use of it.
+pub mod totp_constants {
+    /// 20 bytes = 160 bits is standard and secure; longer would make the QR code denser.
+    pub const SECRET_SIZE: usize = 20;
+    /// SHA1-HMAC is what authenticator apps expect.
+    pub const ALGORITHM: &str = "SHA1";
+    /// 6 digit codes, what users are used to.
+    pub const CODE_LENGTH: usize = 6;
+    /// 30 second refresh, also what users are used to.
+    pub const PERIOD: i64 = 30;
+    /// Permit codes from the previous and next 1 time periods to work with clock synchronization and user delay.
+    pub const WINDOW: i64 = 1;
+}
+
+// Make sure codes and secret from the page are present and look ok with these helper functions.
+
+/// True if `s` is a totp secret, 20 bytes encoded in base 32 like "X7C25WC6CUCF77BO7BOCVUHAZ553UKYA"; never panics.
+///
+/// ```
+/// assert!(zootella_ergo::is_totp_secret("X7C25WC6CUCF77BO7BOCVUHAZ553UKYA"));
+/// ```
+pub fn is_totp_secret(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|c| BASE32_ALPHABET.contains(&c)) // 20 bytes are 160 bits, exactly 32 characters of 5 bits each, with none to spare.
+}
+
+/// A guard: pass a totp secret in base32 through, or panic.
+///
+/// # Panics
+///
+/// Panics if `s` isn't a totp secret, which is a bug in the caller. Ask [`is_totp_secret`] first about a string from outside.
+pub fn check_totp_secret(s: &str) -> &str {
+    assert!(is_totp_secret(s), "not a totp secret"); // And nothing of the secret in the panic.
+    s
+}
+
+/// True if code is a string of 6 numerals that can start 0 like "012345"; never panics.
+///
+/// ```
+/// assert!(zootella_ergo::is_totp_code("012345"));
+/// ```
+pub fn is_totp_code(code: &str) -> bool {
+    is_numerals_length(code, totp_constants::CODE_LENGTH)
+}
+
+/// A guard: pass a totp code through, or panic.
+///
+/// # Panics
+///
+/// Panics if `code` isn't a totp code, which is a bug in the caller. Ask [`is_totp_code`] first about a string from outside.
+pub fn check_totp_code(code: &str) -> &str {
+    assert!(is_totp_code(code), "not a totp code: {code:?}");
+    code
+}
+
+/// What [`totp_enroll`] answers: the secret, and what to show the user with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TotpEnrollment {
+    /// The secret in base32, 32 characters, to keep for this user.
+    pub secret: String,
+    /// The secret's hash identifier, like "g3".
+    pub identifier: String,
+    /// The text the authenticator app will show for this listing, like "example.com: alice".
+    pub title: String,
+    /// The otpauth address to show as a qr code.
+    pub uri: String,
+}
+
+/// Make the qr code for the user to scan to set up their authenticator app.
+///
+/// Call with label: true to get the helpful "... \[a5\]". Hand it the secret from an earlier step, or None to make a new random one.
+///
+/// ```
+/// let enrollment = zootella_ergo::totp_enroll("example.com", "alice", None, false);
+/// assert!(zootella_ergo::is_totp_secret(&enrollment.secret));
+/// assert_eq!(enrollment.title, "example.com: alice");
+/// ```
+///
+/// # Panics
+///
+/// Panics if `brand` or `account` isn't text, or if a secret handed in isn't 20 bytes, each a bug in the caller. Ask [`is_text`] first about a string from outside.
+pub fn totp_enroll(
+    brand: &str,
+    account: &str,
+    secret: Option<&Data>,
+    label: bool,
+) -> TotpEnrollment {
+    check_text(brand);
+    check_text(account);
+
+    let secret = match secret {
+        Some(secret) => secret.clone(),
+        None => Data::random(totp_constants::SECRET_SIZE), // Generate a new secret, or given one from step 1 or for testing.
+    };
+    assert!(
+        secret.size() == totp_constants::SECRET_SIZE,
+        "not a totp secret"
+    );
+    let identifier = totp_identifier(&secret);
+    let mut account = account.to_string();
+    if label {
+        account += &format!(" [{identifier}]"); // Like "a2" to identify, but not help reveal, the secret.
+    }
+
+    let path = encode_uri_component(&format!("{brand}:{account}")); // Uri must contain path, should be site:user (colon without space).
+    let parameters = [
+        ("secret", secret.base32()),
+        ("algorithm", totp_constants::ALGORITHM.to_string()),
+        ("digits", totp_constants::CODE_LENGTH.to_string()),
+        ("period", totp_constants::PERIOD.to_string()),
+        ("issuer", brand.to_string()), // Site brand name like "example.com" should be in path before colon above, and also here in params.
+    ]
+    .map(|(name, value)| format!("{name}={}", encode_uri_parameter(&value)))
+    .join("&");
+    TotpEnrollment {
+        secret: secret.base32(),
+        identifier,
+        title: format!("{brand}: {account}"), // Compose text to match how the authenticator app will show this listing (colon with space).
+        uri: format!("otpauth://totp/{path}?{parameters}"),
+    }
+}
+
+/// Text for the path of an address, written the way JavaScript's encodeURIComponent writes it, which the standard library has nothing for: letters, numerals, and - _ . ! ~ * ' ( ) stay as they are, and each UTF-8 byte of anything else becomes a percent sign and two base16 digits in uppercase.
+fn encode_uri_component(s: &str) -> String {
+    percent_encode(s, b"-_.!~*'()", false)
+}
+
+/// Text for a parameter of an address, written the way JavaScript's URLSearchParams writes it: letters, numerals, and * - . _ stay as they are, a space becomes a plus sign, and each UTF-8 byte of anything else is percent-encoded.
+fn encode_uri_parameter(s: &str) -> String {
+    percent_encode(s, b"*-._", true)
+}
+
+/// Percent-encode every UTF-8 byte of `s` but letters, numerals, and the marks to keep, with a space as a plus sign if asked.
+fn percent_encode(s: &str, keep: &[u8], plus: bool) -> String {
+    let mut encoded = String::with_capacity(s.len());
+    for c in s.bytes() {
+        if c.is_ascii_alphanumeric() || keep.contains(&c) {
+            encoded.push(char::from(c));
+        } else if plus && c == b' ' {
+            encoded.push('+');
+        } else {
+            encoded += &format!("%{c:02X}");
+        }
+    }
+    encoded
+}
+
+/// Compute the given totp secret's hash identifier like "g3" to show the user text like "... \[g3\]" to make it easier to find in the authenticator app.
+pub fn totp_identifier(secret: &Data) -> String {
+    prefix2(&sha256(&Data::from_text(&secret.base32())))
+}
+
+/// Determine if a code is valid for a secret at the time now, a tick from a trusted clock.
+///
+/// # Panics
+///
+/// Panics if `now` isn't a tick, or if the secret is no bytes at all, each a bug in the caller. Ask [`is_tick`] first about a number from outside. A code that isn't one is false, never a panic.
+pub fn totp_validate(secret: &Data, code: &str, now: i64) -> bool {
+    check_tick(now);
+    if !is_totp_code(code) {
+        return false; // A code that isn't six numerals in a string is just wrong.
+    }
+    for i in -totp_constants::WINDOW..=totp_constants::WINDOW {
+        // Our window is 1, so we'll loop 3 times.
+        let t = now + i * totp_constants::PERIOD * time::SECOND;
+        if t < 0 {
+            continue; // In the first seconds of 1970 there's no period before this one.
+        }
+        let correct = totp_generate(secret, t);
+        if code == correct {
+            return true;
+        }
+    }
+    false // No match found.
+}
+
+/// The standard hashes the count of periods as an 8 byte number.
+const TOTP_COUNTER_SIZE: usize = 8;
+/// And the count's low 32 bits sit in the last 4 of those bytes.
+const TOTP_COUNTER_OFFSET: usize = 4;
+
+/// Generate the same code the authenticator app does.
+///
+/// ```
+/// use zootella_ergo::{Data, totp_generate};
+/// let secret = Data::from_text("12345678901234567890"); // RFC 6238 Appendix B
+/// assert_eq!(totp_generate(&secret, 1_234_567_890_000), "005924");
+/// ```
+///
+/// # Panics
+///
+/// Panics if `now` isn't a tick, or if the secret is no bytes at all, each a bug in the caller. Ask [`is_tick`] first about a number from outside.
+pub fn totp_generate(secret: &Data, now: i64) -> String {
+    // Counter: given a number of milliseconds since the start of 1970, generate the 8 bytes to hash.
+    let period = check_tick(now) / (totp_constants::PERIOD * time::SECOND);
+    let mut counter = [0u8; TOTP_COUNTER_SIZE];
+    counter[..TOTP_COUNTER_OFFSET].copy_from_slice(&((period >> 32) as u32).to_be_bytes()); // The high 4 bytes, which stay zero until the year 6053.
+    counter[TOTP_COUNTER_OFFSET..].copy_from_slice(&(period as u32).to_be_bytes()); // Store in last 4 bytes, big-endian.
+    let signature = hmac_sha1(secret, &Data::from_array(&counter));
+    let array = signature.array();
+
+    // Truncate: turn the hmac signature into the short code of numerals.
+    let offset = usize::from(array[array.len() - 1] & 0x0f); // Use last byte's bottom 4 bits as offset.
+    let code = ((u32::from(array[offset] & 0x7f) << 24) // Clear top bit of first byte, shift 24.
+        | (u32::from(array[offset + 1]) << 16) // Keep all bits, shift 16.
+        | (u32::from(array[offset + 2]) << 8) // Keep all bits, shift 8.
+        | u32::from(array[offset + 3])) // Keep all bits, no shift.
+        % 10u32.pow(totp_constants::CODE_LENGTH as u32); // Modulo by 10^CODE_LENGTH to get final code.
+    format!("{code:0width$}", width = totp_constants::CODE_LENGTH) // Convert to string with leading zeros.
+}
+
+// hashcash
+
+// Hash cash makes a page do some work before the server will listen to it. The page mines a ticket, which takes it seconds, and the server checks the ticket, which takes it a millisecond. A person filling out a form never notices the cost, and someone trying to submit that form a million times has to pay it a million times.
+//
+// The work is a puzzle: find a number that, written after some given text, makes the SHA-256 hash of the whole thing start with enough 0 bits. There is no way to find one except to try numbers, and each try wins with the same small chance, so asking for one more 0 bit doubles the work.
+//
+// A ticket here holds a bucket of puzzles rather than one. A single hard puzzle is a lottery: on average it takes a certain number of tries, but one page in twenty needs three times that many, and an unlucky one needs ten times. The same work split across many easier puzzles takes the same time on average and far steadier time in practice, since a slow puzzle and a quick one even out. Friendly Captcha's developer wrote up the reasoning at https://dev.to/gzuidhof/controlling-variance-and-progress-in-proof-of-work-algorithms-26ka and their product splits its work the same way.
+//
+// More puzzles make the time steadier but the ticket longer, and the gain runs out: the spread shrinks with the square root of how many puzzles there are. The defaults below are 20 puzzles of 14 bits each. On an Apple M2, which is about as fast as a recent phone, that takes four or five seconds most of the time, and nearly always between two and a half and six. Twenty fits in a handful, leaves each puzzle real work, about sixteen thousand tries, and takes away the page that waits half a minute.
+//
+// All the puzzles in a ticket share one header, the settings they were mined to, a random nonce the page makes up, and the time the page says it is. Each puzzle is that header, then the puzzle's number, then the solution, so a solution can't be moved to another place in the ticket or to another ticket. The ticket is the header and then every solution, all separated by periods.
+//
+// What this does not do is tell a person from a machine. Code written for the purpose hashes far faster than a page can. Hash cash puts a price on bulk abuse; it doesn't stop a determined attacker.
+
+/// Prevent 🌈 table attacks.
+const HASH_CASH_PEPPER: &str = "Fuji";
+/// Bytes of random nonce the page makes up, so no two tickets are alike.
+const HASH_CASH_SIZE: usize = 16;
+/// Leading 0 bits the hash of each puzzle must start with; one more doubles the work.
+const HASH_CASH_DIFFICULTY: i64 = 14;
+/// Puzzles in a ticket; more makes the time to mine one steadier, and the ticket longer.
+const HASH_CASH_QUANTITY: i64 = 20;
+/// How far the time in a ticket may be from the server's clock, either way; room for the mining, a slow device, and a page clock that's off.
+const HASH_CASH_EXPIRATION: i64 = time::MINUTE;
+/// The pepper, nonce, time, difficulty, and quantity that start a ticket, before its solutions.
+const HASH_CASH_HEADER_PARTS: usize = 5;
+
+/// What a server asks of a hash cash ticket, and so what a page mines one to. The defaults, [`HashCashSettings::default`], are 20 puzzles of 14 bits each over a nonce of 16 bytes, good for a minute either way; a server asking for something else sets what it needs and takes the rest from the defaults.
+///
+/// ```
+/// use zootella_ergo::HashCashSettings;
+/// let easy = HashCashSettings { difficulty: 4, quantity: 3, ..HashCashSettings::default() };
+/// let now = 1_763_757_228_065;
+/// let mined = easy.hash_cash_mine(now);
+/// let mut spent = std::collections::HashSet::new();
+/// assert_eq!(easy.hash_cash_validate(&mined.ticket, now, &mut spent), Ok(true));
+/// assert_eq!(easy.hash_cash_validate(&mined.ticket, now, &mut spent), Ok(false)); // a ticket is good once
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HashCashSettings {
+    /// Text every ticket starts with, "Fuji" by default.
+    pub pepper: String,
+    /// Bytes of random nonce the page makes up, 16 by default.
+    pub size: usize,
+    /// Leading 0 bits the hash of each puzzle must start with, 14 by default.
+    pub difficulty: i64,
+    /// Puzzles in a ticket, 20 by default.
+    pub quantity: i64,
+    /// How far the time in a ticket may be from the server's clock, either way, in milliseconds, a minute by default; mining doesn't use it.
+    pub expiration: i64,
+}
+
+/// 20 puzzles of 14 bits each, over a nonce of 16 bytes, good for a minute either way.
+impl Default for HashCashSettings {
+    fn default() -> HashCashSettings {
+        HashCashSettings {
+            pepper: HASH_CASH_PEPPER.to_string(),
+            size: HASH_CASH_SIZE,
+            difficulty: HASH_CASH_DIFFICULTY,
+            quantity: HASH_CASH_QUANTITY,
+            expiration: HASH_CASH_EXPIRATION,
+        }
+    }
+}
+
+/// What [`hash_cash_mine`] answers: the ticket, and how long mining it took.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HashCashMined {
+    /// The ticket, to send to the server.
+    pub ticket: String,
+    /// How long the mining took, in milliseconds.
+    pub duration: i64,
+}
+
+/// A ticket [`hash_cash_validate`] couldn't read, because it isn't written the way [`hash_cash_solve`] writes one, like a letter where a number belongs, a padded number, or a nonce that isn't base62. Carries the ticket so a log can show it. A ticket that reads fine and fails is an ordinary false, not this.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HashCashError(pub String);
+
+impl std::fmt::Display for HashCashError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "not a hash cash ticket: {:?}", self.0)
+    }
+}
+
+impl std::error::Error for HashCashError {}
+
+/// The page takes time to mine a valid ticket for the server, to the default settings and with a recent timestamp now; [`HashCashSettings::hash_cash_mine`] takes the server's stated requirements.
+///
+/// # Panics
+///
+/// Panics if `now` isn't an integer one or more, which is a bug in the caller. Ask [`is_int1`] first about a number from outside.
+pub fn hash_cash_mine(now: i64) -> HashCashMined {
+    HashCashSettings::default().hash_cash_mine(now)
+}
+
+/// The work itself, a function of its inputs: the same nonce always mines the same ticket.
+///
+/// ```
+/// use zootella_ergo::{Data, hash_cash_solve};
+/// let nonce = Data::from_base16("000102030405060708090a0b0c0d0e0f").unwrap();
+/// let ticket = hash_cash_solve("Fuji", &nonce, 1_763_757_228_065, 6, 4);
+/// assert_eq!(ticket, "Fuji.11421lI50jS82IdB31rE3l.1763757228065.6.4.114.65.62.56");
+/// ```
+///
+/// # Panics
+///
+/// Panics if the pepper isn't text or has a period in it, if `now` or `quantity` isn't an integer one or more, or if `difficulty` isn't an integer zero or more, each a bug in the caller. A difficulty past 256, more 0 bits than a hash has, never finishes.
+pub fn hash_cash_solve(
+    pepper: &str,
+    nonce: &Data,
+    now: i64,
+    difficulty: i64,
+    quantity: i64,
+) -> String {
+    check_text(pepper);
+    assert!(!pepper.contains('.'), "a pepper with a period: {pepper}"); // A period would look like the end of the pepper.
+    check_int1(now);
+    check_int0(difficulty);
+    check_int1(quantity);
+    let header = format!("{pepper}.{}.{now}.{difficulty}.{quantity}", nonce.base62()); // What every puzzle in this ticket shares.
+    let mut ticket = header.clone();
+    for puzzle in 0..quantity {
+        let mut solution = 0; // The first number that wins is the solution, so the ticket holds the smallest one for each puzzle.
+        while !hash_cash_wins(&header, puzzle, solution, difficulty) {
+            solution += 1; // Try again.
+        }
+        ticket += &format!(".{solution}");
+    }
+    ticket // A ticket like "Fuji.DxmepKZiqdtINERQvAHXrj.1763757228065.14.20.21671.503.9912" and seventeen more solutions.
+}
+
+/// Does this solution win this puzzle?
+fn hash_cash_wins(header: &str, puzzle: i64, solution: i64, difficulty: i64) -> bool {
+    let hash = sha256(&Data::from_text(&format!("{header}.{puzzle}.{solution}"))); // The puzzle's number rides in what we hash, so a solution only works in its own place.
+    count_leading_zeros(hash.array()) >= difficulty // Sufficiently strong; some solutions will be stronger than required!
+}
+
+/// The server quickly validates a ticket against the default settings; [`HashCashSettings::hash_cash_validate`] takes the requirements the server stated.
+///
+/// `spent` is a set the caller keeps, where we look for, and leave, the nonce of each ticket we accept. A ticket that fails is false, and one that isn't written the way a ticket is comes back as a [`HashCashError`].
+///
+/// # Panics
+///
+/// Panics if `now` isn't an integer one or more, which is a bug in the caller. Ask [`is_int1`] first about a number from outside.
+pub fn hash_cash_validate(
+    ticket: &str,
+    now: i64,
+    spent: &mut std::collections::HashSet<String>,
+) -> Result<bool, HashCashError> {
+    HashCashSettings::default().hash_cash_validate(ticket, now, spent)
+}
+
+impl HashCashSettings {
+    /// [`hash_cash_mine`] to these settings.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `now` isn't an integer one or more, or if these settings aren't ones [`hash_cash_solve`] takes, each a bug in the caller.
+    pub fn hash_cash_mine(&self, now: i64) -> HashCashMined {
+        let nonce = Data::random(self.size); // Page quickly makes its own challenge...
+        let began = self::now(); // Keep track of how long this takes us.
+        let ticket = hash_cash_solve(&self.pepper, &nonce, now, self.difficulty, self.quantity); // ...but then has to do real work to solve it.
+        HashCashMined {
+            ticket,
+            duration: self::now() - began,
+        }
+    }
+
+    /// [`hash_cash_validate`] against these settings.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `now` isn't an integer one or more, or the expiration isn't an integer zero or more, each a bug in the caller.
+    pub fn hash_cash_validate(
+        &self,
+        ticket: &str,
+        now: i64,
+        spent: &mut std::collections::HashSet<String>,
+    ) -> Result<bool, HashCashError> {
+        check_int1(now);
+        check_int0(self.expiration); // Without these two, a missing time would compare as never expired.
+        let refused = || HashCashError(ticket.to_string());
+        let number = |s: &str| text_to_int(s).map_err(|_| refused());
+        let parts: Vec<&str> = check_string(ticket).split('.').collect();
+        if parts.len() as i64 != HASH_CASH_HEADER_PARTS as i64 + self.quantity {
+            return Ok(false); // The header, then one solution for each puzzle we asked for.
+        }
+        let (pepper_text, nonce_text, birthday_text, difficulty_text, quantity_text) =
+            (parts[0], parts[1], parts[2], parts[3], parts[4]);
+
+        // Pepper, difficulty, and quantity must be present and correct to our specification.
+        if pepper_text != self.pepper {
+            return Ok(false);
+        }
+        if number(difficulty_text)? != self.difficulty {
+            return Ok(false); // This does a round trip check.
+        }
+        if number(quantity_text)? != self.quantity {
+            return Ok(false);
+        }
+
+        // Nonce size must be to spec.
+        let nonce = Data::from_base62(nonce_text).map_err(|_| refused())?; // And valid base62, this does a round trip check.
+        if nonce.size() != self.size {
+            return Ok(false);
+        }
+        if spent.contains(nonce_text) {
+            return Ok(false); // Ooh, a page tried to use the same ticket again!
+        }
+
+        // Ticket must not be expired.
+        let birthday = number(birthday_text)?; // When the page says they made the ticket, page clock not trusted or synchronized!
+        if birthday < now - self.expiration || birthday > now + self.expiration {
+            return Ok(false); // Now from trusted server clock.
+        }
+
+        // And every solution must be winning.
+        let header = parts[..HASH_CASH_HEADER_PARTS].join(".");
+        for puzzle in 0..self.quantity {
+            let solution = number(parts[HASH_CASH_HEADER_PARTS + puzzle as usize])?;
+            if !hash_cash_wins(&header, puzzle, solution, self.difficulty) {
+                return Ok(false);
+            }
+        }
+        spent.insert(nonce_text.to_string()); // Put the used nonce in the box 🎟️ only now, so a page can't spam the box with tickets that aren't valid.
+        Ok(true)
+    }
+}
+
+/// Count how many 0 bits the given array starts with.
+fn count_leading_zeros(array: &[u8]) -> i64 {
+    let mut zeros = 0;
+    for i in 0..array.len() * 8 {
+        // Loop for each bit.
+        let byte = i / 8; // Get byte and bit indices.
+        let bit = 7 - (i % 8); // Within each byte, scan from most to least significant bit.
+        if array[byte] & (1 << bit) != 0 {
+            return zeros; // Found a 1; return our accumulated total.
+        }
+        zeros += 1; // Found a 0; count it and move forward.
+    }
+    zeros // The array is all 0s, actually.
 }

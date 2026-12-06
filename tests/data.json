@@ -129,5 +129,13 @@
   {"function": "Bin", "input": [3, [256], "size"], "throws": true, "note": "a byte is 0 through 255"},
   {"function": "Bin", "input": [3, [-1], "size"], "throws": true, "note": "never negative"},
   {"function": "Bin", "input": [0, [], "data"], "output": {"base16": ""}, "note": "a Bin of nothing holds nothing"},
-  {"function": "Bin", "input": [0, [{"base16": ""}], "size"], "output": 0, "note": "and takes an empty Data"}
+  {"function": "Bin", "input": [0, [{"base16": ""}], "size"], "output": 0, "note": "and takes an empty Data"},
+  {"function": "mulberryData", "input": [12345,10], "output": {"base16":"c578cffa0051874ef2e2"}, "note": "random-looking but the same every time, and the same bytes the original's generator makes"},
+  {"function": "mulberryData", "input": [12345,6], "output": {"base16":"c578cffa0051"}, "note": "a shorter one is the start of a longer one"},
+  {"function": "mulberryData", "input": [0,8], "output": {"base16":"62b43444379c1500"}, "note": "the seed zero"},
+  {"function": "mulberryData", "input": [1,5], "output": {"base16":"f3ea87a0c9"}, "note": "a size that is not a multiple of four"},
+  {"function": "mulberryData", "input": [4294967295,9], "output": {"base16":"d3f37be5a4a5813090"}, "note": "the largest seed, 2^32 - 1, where the state wraps on its first step"},
+  {"function": "mulberryData", "input": [2026,33], "output": {"base16":"579995747a9af94e569d41a95464549e29d4fb2622b9ca383ce8cfaed91e29cdf2"}, "note": "thirty-three bytes"},
+  {"function": "mulberryData", "input": [7,0], "output": {"base16":""}, "note": "no bytes at all"},
+  {"function": "mulberryData", "input": [4294967296,4], "throws": true, "note": "a seed is 32 bits"}
 ]

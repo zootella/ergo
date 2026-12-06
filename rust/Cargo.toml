@@ -13,8 +13,12 @@ categories = ["value-formatting", "date-and-time", "encoding"]
 exclude = ["tests/"] # the vector reader needs the shared tests directory beside this crate in the repository, which a published crate doesn't have
 
 [dependencies]
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] } # AES-256-GCM from RustCrypto, since the standard library has no ciphers
 blake3 = "1.8" # BLAKE3's official implementation, from its authors
 getrandom = "0.4" # the operating system's random source, which the standard library doesn't expose yet; the crate the ecosystem's randomness rests on
+hmac = "0.13" # HMAC from RustCrypto, over the sha1 and sha2 already here
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "ecdh"] } # ECDSA and ECDH on the NIST P-256 curve from RustCrypto; 0.13 is the stable release that builds on Rust 1.85, and brings the earlier generation of sha2 and digest with it
+pbkdf2 = "0.13" # PBKDF2 from RustCrypto, over the hmac and sha2 here
 serde_json = { version = "1", optional = true }
 sha1 = "0.11" # SHA-1 and SHA-256 from RustCrypto, since the standard library has no cryptographic hashes
 sha2 = "0.11"

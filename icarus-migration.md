@@ -4,7 +4,7 @@ This file is for later: the day a project that calls icarus's helpers switches t
 
 Two migrations share the word. The first is happening now. ergo is bringing in icarus's helpers, the JavaScript in the application ergo grew out of, family by family, and as each family comes over, some of it changes, since what fits a JavaScript application on the web doesn't always fit a library in four languages: an answer here, a refusal there, a helper left behind. CLAUDE.md's flow describes that work. The second comes later, once a family is in ergo: a project that has been using icarus, the application ergo grew out of among them, replaces its calls to icarus with calls to ergo. Each change the first migration makes is a landmine for the second, so each is recorded here as it's made, family by family, for checking a project's call sites as it moves, while it leans on its own tests.
 
-ergo's comments and documentation describe ergo as it is, and leave the differences to this file. Each claim was checked against icarus's own code, core.js and level0.js, in October 2026, most of them by running it beside ergo's. icarus is JavaScript, so this file uses the JavaScript edition's names.
+ergo's comments and documentation describe ergo as it is, and leave the differences to this file. Each claim was checked against icarus's own code, core.js and level0.js, most of them by running it beside ergo's. A function with no line here behaves in ergo as it does in icarus. icarus is JavaScript, so this file uses the JavaScript edition's names.
 
 ## Everywhere
 
@@ -14,6 +14,7 @@ ergo's comments and documentation describe ergo as it is, and leave the differen
 ## int
 
 - `isInt`, `isInt0`, and `isInt1`, and `checkInt`, `checkInt0`, and `checkInt1`, are the same: an integer JavaScript holds exactly, any at all, zero or more, or one or more, and each check returns its value.
+- `intToText` and `textToInt` take no minimum. icarus's take one, zero unless given, so `textToInt('-5')` throws there and reads -5 here. Each still refuses any text the other wouldn't write, like `'05'`, `'+5'`, and `'5.0'`.
 
 ## text
 
@@ -23,6 +24,8 @@ ergo's comments and documentation describe ergo as it is, and leave the differen
 - **A byte order mark survives trim.** Code that reads a file's bytes, like a CSV a person exported from Excel and uploaded, and trims its first line got the first column's name clean from `s.trim()`, which took the invisible mark off by accident. ergo's `trim` keeps it, so moving that code to ergo, or to ergo's `isText`, means taking off a leading byte order mark on purpose.
 - **cut can cut at whitespace.** `cut`, `cutLast`, and `cut2` take any tag of at least one character, so `cut(s, ' ')` and `cut(s, '\n')` work in ergo. icarus refuses a tag that is whitespace, or that starts or ends with it, since its tag must pass `checkText`. A blank tag throws in both.
 - `cutAfterLast` is the same, and its message names the tag and the text.
+- `isNumerals`, `checkNumerals`, and `takeNumerals` are the same, except for a required length of zero: `isNumerals('123', 0)` is false in ergo, where icarus takes a zero as no length required.
+- `isLuhn` is public in ergo, where it's private inside icarus's card validation. Handed text that isn't numerals, ergo's answers false, where icarus's throws.
 - `deindent` is the same, except the whitespace it takes off the end of each line is Unicode's list, so a line ending in U+FEFF keeps it, and one ending in U+0085 loses it.
 - Left behind: `safefill`, icarus's tag for text that's about to be hashed, and `checkSafeFill`, its rule, since they guard the application's own hashed messages and nothing in ergo needs them. A project that uses them keeps its own.
 
@@ -61,20 +64,68 @@ ergo's comments and documentation describe ergo as it is, and leave the differen
   - `d.hash()`, which is `await sha256(d)`.
   - Bin's `clipView` and `clipCopy`, which are `b.data().clipView(start, end)` and `b.data().clipCopy(start, end)`.
   - Bin's `hash()`, which is `await sha256(b.data())`, once the code has checked `b.size() == b.capacity()`, the check icarus's made.
-- `intToBase62` and `base62ToInt` haven't come over yet.
+- `intToBase62` and `base62ToInt` are the same.
+- **`mulberryData` wraps its seed at 32 bits,** as the generator does in every other language. The bytes are the same as icarus's for any size under about 19 MB. Past that, icarus's seed outgrows the integers a number holds exactly, and its bytes go their own way. It also refuses a seed that isn't a whole number from zero through 2^32 - 1.
 
 ## Hash
 
 - `hashData(d)` is `await sha256(d)`, with the same bytes.
 - `hashText` gives the same answers, and answers for blank text too, which icarus refused.
 - Code that fed a Bin and then hashed it can feed a hasher instead: `Sha256()`, then `update` with each piece and `digest` for the hash, with no capacity to predict. No hasher in ergo speaks icarus's `add` and `hash`.
-- Left behind: `hash_size` and `hash_length`, which are 32 and 52; `isHash`, `checkHash`, `isHashOrBlank`, and `checkHashOrBlank`; `hashObject`; and `random32`.
+- `isHash` and `checkHash` are the same. `hash_size` and `hash_length` are `hashSize` and `hashLength`.
+- Left behind: `isHashOrBlank` and `checkHashOrBlank`; `hashObject`; and `random32`, which is `Data({random: hashSize}).base32()`.
 
 ## Fuji hashes
 
 - `hashFile`, `hashStream`, and `hashProtocol` take the same arguments and give the same answers. ergo's vectors pin icarus's own answers.
 - The status objects time themselves with `Date.now()`, not icarus's `Now()`, so a simulated clock doesn't move them.
 - `hashStream` calls `onProgress` once for each read that completes one or more pieces, and once at the end. icarus called it once for every piece, the last fragment included, and then at the end, so a read that completes two pieces made two calls there and makes one here. And icarus also checked the abort signal before hashing each piece, where ergo checks before each read and before the final hashes.
+
+## Random and one-time codes
+
+- **`randomBetween` checks its arguments and draws without bias.** It refuses a minimum or maximum that isn't an integer, and a maximum below the minimum, where icarus's answered something anyway. Every answer in the range is equally likely, and the range can be as wide as the integers go, where icarus's scaled one 32 bit number.
+- Left behind: `randomBetweenLight`, which is `Math.floor(Math.random() * (maximum - minimum + 1)) + minimum`.
+- `otpGenerate` is the same. `otpPrefix` is the same for any alphabet in the basic plane; for one with a character outside it, like an emoji, ergo counts and answers whole characters, where icarus counts code units and can answer half of one.
+- `prefix1` and `prefix2` are private in ergo, inside `otpPrefix` and `totpIdentifier`. `prefix_alphabet` is `prefixAlphabet`.
+
+## sameText
+
+- `sameText` and `checkSameText` refuse a blank by ergo's `trim`, so a secret that is only a byte order mark, U+FEFF, compares in ergo and throws in icarus, and one that is only U+0085 throws in ergo and compares in icarus.
+- `checkSameText` keeps both secrets out of its error, where icarus's puts them in the watched variables.
+
+## Password
+
+- `passwordBits` is the same.
+- **`passwordHash` takes `iterations`, not `cycles`.** icarus counts in cycles of 100,000 iterations, so `passwordHash({passwordText, cycles: 40, saltData})` there is `passwordHash({passwordText, iterations: 40 * 100_000, saltData})` here, and gives the same bytes. It refuses a blank password by ergo's `trim`, as `sameText` does.
+- Left behind: `passwordStrength`, `passwordCycles`, and `liveBox`.
+
+## Symmetric encryption and HMAC
+
+- `encryptData` and `decryptData` are the same.
+- `symmetricMakeKey` is icarus's `createKey`, which is private there.
+- **`hmacSign` is two functions.** `hmacSign('SHA-1', secret, message)` is `hmacSha1(secret, message)`, and `hmacSign('SHA-256', secret, message)` is `hmacSha256(secret, message)`.
+- Left behind: `encryptSymmetric`, and `rsaEncrypt` and `rsaDecrypt`.
+
+## Curve
+
+- `curveMakeSigningKeys`, `curveMakeAgreementKeys`, `curveSign`, `curveVerify`, and `curveDerive` are the same, with the same bytes for a key, a signature, and a shared secret.
+- Left behind: `curveJwkToKey` and `curveKeyToJwk`, which go between those bytes and JWK text.
+
+## TOTP
+
+- `totpConstants` holds the standard's five numbers. `guardWrongGuesses` and `guardHorizon` stay in icarus.
+- `checkTotpSecret` and `checkTotpCode` return their value, and each has an `is` beside it, `isTotpSecret` and `isTotpCode`. `checkTotpSecret` keeps the secret out of its error.
+- **`totpValidate` and `totpGenerate` require the time.** icarus's `totpValidate` reads its own clock when `now` is missing. ergo's throw, and take only a tick.
+- **`totpEnroll` requires a brand and an account.** icarus fills in `example.com` and `@anon` when either isn't text. ergo throws. It also refuses a secret that isn't 20 bytes.
+- `totpGenerate` writes the count of periods across all 8 bytes the standard gives it. icarus writes the low 4, so the two differ for a time past the year 6053.
+- `totpValidate` skips a period before 1970, so it answers for a time in 1970's first 30 seconds, where icarus's counts down past zero.
+- `totpIdentifier` is the same.
+
+## Hash cash
+
+- `hashCashMine` and `hashCashValidate` are public in ergo and private in icarus, with the same tickets, settings, and defaults. `hashCashSolve`, the mining for a given nonce, is icarus's private `_hashCashSolve`.
+- **`hashCashValidate` requires the time.** It throws when `now` isn't a whole number, or `expiration` isn't. icarus's compares against whatever it's given, so a call that leaves `now` out accepts a ticket of any age.
+- `totpValidate` answers false for a code that isn't six numerals in a string, so the number 585017 doesn't match the code `'585017'`, where icarus's loose comparison lets it.
 
 ## Outline and quoted encoding
 

@@ -67,6 +67,28 @@ const adapters = {
 		for (let piece of pieces) h.update(piece) // not awaited, so the vectors prove the hasher keeps them in order
 		return h.digest()
 	},
+	// the functions that take their parameters by name take them in order here, the same order in every edition's driver
+	mulberryData: (seed, size) => ergo.mulberryData({seed, size}),
+	passwordHash: (passwordText, iterations, saltData) => ergo.passwordHash({passwordText, iterations, saltData}),
+	totpEnroll: (brand, account, secret, label) => ergo.totpEnroll({brand, account, secret: secret ?? undefined, label}), // null for the secret asks for a new random one
+	totpIdentifier: secret => ergo.totpIdentifier({secret}),
+	totpValidate: (secret, code, now) => ergo.totpValidate({secret, code, now}),
+	totpGenerate: (secret, now) => ergo.totpGenerate({secret, now}),
+	hashCashSolve: (pepper, nonce, now, difficulty, quantity) =>
+		ergo.hashCashSolve({pepper, nonce, now, difficulty, quantity}),
+	// hash cash settings are {pepper, size, difficulty, quantity, expiration}, or null for the defaults
+	hashCashMine: (now, settings) => ergo.hashCashMine({now, ...settings}),
+	// validating takes the box of spent nonces as a list, and answers whether the ticket is valid along with the box afterwards, sorted, so a vector sees what validating left in it
+	hashCashValidate: async (ticket, now, spent, settings) => {
+		let box = new Set(spent)
+		let valid = await ergo.hashCashValidate({ticket, now, spent: box, ...settings})
+		return {valid, spent: [...box].sort()}
+	},
+	// a check that answers nothing answers true here, so a vector can tell it passed
+	checkSameText: (s1, s2) => {
+		ergo.checkSameText(s1, s2)
+		return true
+	},
 }
 function fed(h, pieces) {
 	for (let piece of pieces) h.update(piece)
@@ -78,7 +100,7 @@ function fromProtocol(v) {
 	if (Array.isArray(v)) return v.map(fromProtocol)
 	if (typeof v != 'object' || v === null) return v // text, numbers, and booleans pass as they are; ask this first, since the in operator below works only on objects
 	if ('base16' in v) return ergo.Data({base16: v.base16}) // ergo's own base16 reader, which takes exactly what its writer makes, lowercase and nothing else
-	if ('mulberry' in v) return mulberryData(v.mulberry, v.length)
+	if ('mulberry' in v) return ergo.mulberryData({seed: v.mulberry, size: v.length}) // {mulberry: seed, length: n} is n bytes from the Mulberry32 generator at that seed, random-looking but the same every time, so a vector can name a realistic file of any size in a line
 	if ('contents' in v) {
 		let o = ergo.Outline(v.name, fromProtocol(v.value)) // an outline is {name, value, contents}, its value as tagged bytes and its contents as outlines, in the order the outline holds them
 		for (let c of v.contents) o.add(fromProtocol(c))
@@ -106,26 +128,6 @@ function toProtocol(v) {
 	if (Array.isArray(v)) return v.map(toProtocol)
 	if (v?.constructor == Object) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toProtocol(x)]))
 	return v
-}
-
-// {mulberry: seed, length: n} is n bytes from the Mulberry32 generator at that seed, random-looking but the same every time, so a vector can name a realistic file of any size in a line, the way the original, the JavaScript ergo grew from, makes its test files
-// Mulberry32 is a well-known small PRNG by Tommy Ettinger from 2018; this one wraps at 32 bits, as the other editions must, which matches the original's for any file under about 19 MB, past which the original's seed outgrows a double's exact integers
-function mulberryData(seed, length) {
-	let s = seed >>> 0
-	function rng() {
-		s = (s + 0x6d2b79f5) >>> 0
-		let t = s
-		t = Math.imul(t ^ (t >>> 15), t | 1)
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-		return (t ^ (t >>> 14)) >>> 0
-	}
-	let a = new Uint8Array(length)
-	let v = 0
-	for (let i = 0; i < length; i++) {
-		if (i % 4 == 0) v = rng() // a new 32-bit value every 4 bytes
-		a[i] = (v >>> ((i % 4) * 8)) & 0xff // the appropriate byte from it, low byte first
-	}
-	return ergo.Data({array: a})
 }
 
 if (process.argv[1] == new URL(import.meta.url).pathname) {

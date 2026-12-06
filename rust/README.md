@@ -1,6 +1,6 @@
 # zootella-ergo
 
-Simple helper functions, the same in JavaScript, Python, Rust, and Go. This is the Rust edition, on the standard library plus getrandom for the operating system's random source, RustCrypto's sha1 and sha2, the blake3 crate, and unicode-normalization for text in Normalization Form C.
+Simple helper functions, the same in JavaScript, Python, Rust, and Go. This is the Rust edition, on the standard library plus getrandom for the operating system's random source, RustCrypto's sha1, sha2, hmac, pbkdf2, aes-gcm, and p256, the blake3 crate, and unicode-normalization for text in Normalization Form C.
 
 ```
 cargo add zootella-ergo

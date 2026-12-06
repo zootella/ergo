@@ -15,11 +15,25 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
         "checkInt0" => Ok(json!(crate::check_int0(integer(args, 0)?))),
         "isInt1" => Ok(json!(crate::is_int1(integer(args, 0)?))),
         "checkInt1" => Ok(json!(crate::check_int1(integer(args, 0)?))),
+        "intToText" => Ok(json!(crate::int_to_text(integer(args, 0)?))),
+        "textToInt" => refused(crate::text_to_int(text(args, 0)?)),
         "isString" => Ok(json!(crate::is_string(text(args, 0)?))),
         "checkString" => Ok(json!(crate::check_string(text(args, 0)?))),
         "isText" => Ok(json!(crate::is_text(text(args, 0)?))),
         "checkText" => Ok(json!(crate::check_text(text(args, 0)?))),
         "trim" => Ok(json!(crate::trim(text(args, 0)?))),
+        "isNumerals" if args.len() > 1 => Ok(json!(crate::is_numerals_length(
+            text(args, 0)?,
+            index(args, 1)?
+        ))), // the protocol's isNumerals and checkNumerals take a length or leave it out, the way javascript's do, where this edition has a function for each
+        "isNumerals" => Ok(json!(crate::is_numerals(text(args, 0)?))),
+        "checkNumerals" if args.len() > 1 => Ok(json!(crate::check_numerals_length(
+            text(args, 0)?,
+            index(args, 1)?
+        ))),
+        "checkNumerals" => Ok(json!(crate::check_numerals(text(args, 0)?))),
+        "takeNumerals" => Ok(json!(crate::take_numerals(text(args, 0)?))),
+        "isLuhn" => Ok(json!(crate::is_luhn(text(args, 0)?))),
         "cut" => Ok(cut_json(crate::cut(text(args, 0)?, text(args, 1)?))),
         "cutLast" => Ok(cut_json(crate::cut_last(text(args, 0)?, text(args, 1)?))),
         "cut2" => {
@@ -74,6 +88,10 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
         "sha256" => Ok(base16(&crate::sha256(&bytes(args, 0)?))),
         "blake3" => Ok(base16(&crate::blake3(&bytes(args, 0)?))),
         "hashText" => Ok(json!(crate::hash_text(text(args, 0)?))),
+        "hashSize" => Ok(json!(crate::HASH_SIZE)),
+        "hashLength" => Ok(json!(crate::HASH_LENGTH)),
+        "isHash" => Ok(json!(crate::is_hash(text(args, 0)?))),
+        "checkHash" => Ok(json!(crate::check_hash(text(args, 0)?))),
         "Sha1" => Ok(base16(
             &fed(crate::Sha1::new(), crate::Sha1::update, &pieces(args, 0)?).finalize(),
         )),
@@ -95,6 +113,12 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
         )),
         "Data" => data_method(args),
         "Bin" => bin_method(args),
+        "intToBase62" => Ok(json!(crate::int_to_base62(integer(args, 0)?))),
+        "base62ToInt" => refused(crate::base62_to_int(text(args, 0)?)),
+        "mulberryData" => Ok(base16(&crate::mulberry_data(
+            seed(args, 0)?,
+            index(args, 1)?,
+        ))), // the functions that take their parameters by name in javascript take them in order here, the same order in every edition's driver
         "hashProtocol.pieces.title" => Ok(json!(crate::HashProtocol::default().pieces.title)),
         "hashProtocol.pieces.size" => Ok(json!(crate::HashProtocol::default().pieces.size)),
         "hashProtocol.tips.title" => Ok(json!(crate::HashProtocol::default().tips.title)),
@@ -181,11 +205,120 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
         "quotedToData" => crate::quoted_to_data(text(args, 0)?)
             .map(|d| base16(&d))
             .map_err(|e| e.to_string()),
+        "randomBetween" => Ok(json!(crate::random_between(
+            integer(args, 0)?,
+            integer(args, 1)?
+        ))),
+        "prefixAlphabet" => Ok(json!(crate::PREFIX_ALPHABET)),
+        "otpPrefix" => Ok(json!(crate::otp_prefix(text(args, 0)?, text(args, 1)?))),
+        "otpGenerate" => Ok(json!(crate::otp_generate(index(args, 0)?))),
+        "sameText" => Ok(json!(crate::same_text(text(args, 0)?, text(args, 1)?))),
+        "checkSameText" => {
+            crate::check_same_text(text(args, 0)?, text(args, 1)?);
+            Ok(json!(true)) // a check that answers nothing answers true here, so a vector can tell it passed
+        }
+        "passwordBits" => Ok(json!(crate::password_bits(text(args, 0)?))),
+        "passwordHash" => {
+            let iterations = u32::try_from(count(args, 1)?).map_err(|e| e.to_string())?;
+            Ok(base16(&crate::password_hash(
+                text(args, 0)?,
+                iterations,
+                &bytes(args, 2)?,
+            )))
+        }
+        "symmetricMakeKey" => Ok(base16(&crate::symmetric_make_key())),
+        "encryptData" => Ok(base16(&crate::encrypt_data(
+            &bytes(args, 0)?,
+            &bytes(args, 1)?,
+        ))),
+        "decryptData" => crate::decrypt_data(&bytes(args, 0)?, &bytes(args, 1)?)
+            .map(|d| base16(&d))
+            .map_err(|e| e.to_string()),
+        "hmacSha1" => Ok(base16(&crate::hmac_sha1(
+            &bytes(args, 0)?,
+            &bytes(args, 1)?,
+        ))),
+        "hmacSha256" => Ok(base16(&crate::hmac_sha256(
+            &bytes(args, 0)?,
+            &bytes(args, 1)?,
+        ))),
+        "curveMakeSigningKeys" => Ok(keys_json(&crate::curve_make_signing_keys())),
+        "curveMakeAgreementKeys" => Ok(keys_json(&crate::curve_make_agreement_keys())),
+        "curveSign" => crate::curve_sign(&bytes(args, 0)?, &bytes(args, 1)?)
+            .map(|d| base16(&d))
+            .map_err(|e| e.to_string()),
+        "curveVerify" => crate::curve_verify(&bytes(args, 0)?, &bytes(args, 1)?, &bytes(args, 2)?)
+            .map(|b| json!(b))
+            .map_err(|e| e.to_string()),
+        "curveDerive" => crate::curve_derive(&bytes(args, 0)?, &bytes(args, 1)?)
+            .map(|d| base16(&d))
+            .map_err(|e| e.to_string()),
+        "totpConstants.secretSize" => Ok(json!(crate::totp_constants::SECRET_SIZE)),
+        "totpConstants.algorithm" => Ok(json!(crate::totp_constants::ALGORITHM)),
+        "totpConstants.codeLength" => Ok(json!(crate::totp_constants::CODE_LENGTH)),
+        "totpConstants.period" => Ok(json!(crate::totp_constants::PERIOD)),
+        "totpConstants.window" => Ok(json!(crate::totp_constants::WINDOW)),
+        "isTotpSecret" => Ok(json!(crate::is_totp_secret(text(args, 0)?))),
+        "checkTotpSecret" => Ok(json!(crate::check_totp_secret(text(args, 0)?))),
+        "isTotpCode" => Ok(json!(crate::is_totp_code(text(args, 0)?))),
+        "checkTotpCode" => Ok(json!(crate::check_totp_code(text(args, 0)?))),
+        "totpEnroll" => {
+            let secret = match args.get(2) {
+                None | Some(Value::Null) => None, // null for the secret asks for a new random one
+                Some(_) => Some(bytes(args, 2)?),
+            };
+            let label = args.get(3).and_then(Value::as_bool).unwrap_or(false);
+            let e = crate::totp_enroll(text(args, 0)?, text(args, 1)?, secret.as_ref(), label);
+            Ok(json!({
+                "secret": e.secret,
+                "identifier": e.identifier,
+                "title": e.title,
+                "uri": e.uri,
+            }))
+        }
+        "totpIdentifier" => Ok(json!(crate::totp_identifier(&bytes(args, 0)?))),
+        "totpValidate" => Ok(json!(crate::totp_validate(
+            &bytes(args, 0)?,
+            text(args, 1)?,
+            integer(args, 2)?
+        ))),
+        "totpGenerate" => Ok(json!(crate::totp_generate(
+            &bytes(args, 0)?,
+            integer(args, 1)?
+        ))),
+        "hashCashSolve" => Ok(json!(crate::hash_cash_solve(
+            text(args, 0)?,
+            &bytes(args, 1)?,
+            integer(args, 2)?,
+            integer(args, 3)?,
+            integer(args, 4)?
+        ))),
+        "hashCashMine" => {
+            let mined = settings(args.get(1))?.hash_cash_mine(integer(args, 0)?);
+            Ok(json!({"ticket": mined.ticket, "duration": mined.duration}))
+        }
+        "hashCashValidate" => {
+            // validating takes the box of spent nonces as a list, and answers whether the ticket is valid along with the box afterwards, sorted, so a vector sees what validating left in it
+            let list = args
+                .get(2)
+                .and_then(Value::as_array)
+                .ok_or("argument 2 must be a list of nonces")?;
+            let mut spent = std::collections::HashSet::new();
+            for nonce in list {
+                spent.insert(nonce.as_str().ok_or("a nonce must be text")?.to_string());
+            }
+            let valid = settings(args.get(3))?
+                .hash_cash_validate(text(args, 0)?, integer(args, 1)?, &mut spent)
+                .map_err(|e| e.to_string())?;
+            let mut spent: Vec<String> = spent.into_iter().collect();
+            spent.sort();
+            Ok(json!({"valid": valid, "spent": spent}))
+        }
         _ => Err(format!("unknown function: {call}")),
     }
 }
 
-/// A reader's own Result as the protocol's: the tick, or the error's message as the refusal.
+/// A reader's own Result as the protocol's: the tick or the integer, or the error's message as the refusal.
 fn refused<E: std::fmt::Display>(r: Result<i64, E>) -> Result<Value, String> {
     r.map(|t| json!(t)).map_err(|e| e.to_string())
 }
@@ -403,6 +536,43 @@ fn index(args: &[Value], i: usize) -> Result<usize, String> {
     usize::try_from(count(args, i)?).map_err(|e| e.to_string())
 }
 
+/// Argument i as a seed for the Mulberry32 generator, which is 32 bits, or an error naming the argument.
+fn seed(args: &[Value], i: usize) -> Result<u32, String> {
+    count(args, i)
+        .ok()
+        .and_then(|n| u32::try_from(n).ok())
+        .ok_or_else(|| format!("argument {i} must be a seed"))
+}
+
+/// A pair of curve keys as the protocol carries it, {publicKey, privateKey}, each as tagged bytes.
+fn keys_json(keys: &crate::CurveKeys) -> Value {
+    json!({"publicKey": base16(&keys.public_key), "privateKey": base16(&keys.private_key)})
+}
+
+/// Hash cash settings from json, {pepper, size, difficulty, quantity, expiration}, any left out keeping their default, as javascript's spread does, or the defaults when there are none.
+fn settings(v: Option<&Value>) -> Result<crate::HashCashSettings, String> {
+    let mut s = crate::HashCashSettings::default();
+    let Some(v) = v.filter(|v| !v.is_null()) else {
+        return Ok(s);
+    };
+    let m = v.as_object().ok_or("settings must be an object")?;
+    for (k, n) in m {
+        let number = || {
+            n.as_i64()
+                .ok_or_else(|| format!("the {k} setting must be an integer"))
+        };
+        match k.as_str() {
+            "pepper" => s.pepper = n.as_str().ok_or("the pepper must be text")?.to_string(),
+            "size" => s.size = usize::try_from(number()?).map_err(|e| e.to_string())?,
+            "difficulty" => s.difficulty = number()?,
+            "quantity" => s.quantity = number()?,
+            "expiration" => s.expiration = number()?,
+            _ => return Err(format!("not a hash cash setting: {k}")),
+        }
+    }
+    Ok(s)
+}
+
 /// What every edition measures alike: the pieces, and the stripes the tip hash reads.
 fn measured(m: &crate::HashMeasurement) -> Value {
     json!({
@@ -465,25 +635,6 @@ impl std::io::Read for Boxes {
     }
 }
 
-/// {"mulberry": seed, "length": n} is n bytes from the Mulberry32 generator at that seed, wrapping at 32 bits as every edition must, so a vector can name a realistic file of any size in a line, the way the original, the JavaScript ergo grew from, makes its test files; Mulberry32 is a well-known small PRNG by Tommy Ettinger from 2018.
-fn mulberry_data(seed: u32, length: usize) -> crate::Data {
-    let mut s = seed;
-    let mut a = vec![0u8; length];
-    let mut v = 0u32;
-    for (i, byte) in a.iter_mut().enumerate() {
-        if i % 4 == 0 {
-            // a new 32-bit value every 4 bytes
-            s = s.wrapping_add(0x6d2b_79f5);
-            let mut t = s;
-            t = (t ^ (t >> 15)).wrapping_mul(t | 1);
-            t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
-            v = t ^ (t >> 14);
-        }
-        *byte = (v >> ((i % 4) * 8)) as u8; // the appropriate byte from it, low byte first
-    }
-    crate::Data::from(a)
-}
-
 /// Argument i as a Data, from either tagged form, or an error naming the argument.
 fn bytes(args: &[Value], i: usize) -> Result<crate::Data, String> {
     match args.get(i).and_then(tagged) {
@@ -509,8 +660,9 @@ fn tagged(v: &Value) -> Option<Result<crate::Data, String>> {
         return Some(crate::Data::from_base16(s).map_err(|e| e.to_string())); // ergo's own base16 reader, which takes exactly what its writer makes, lowercase and nothing else
     }
     if let (Some(seed), Some(length)) = (v["mulberry"].as_u64(), v["length"].as_u64()) {
+        // {"mulberry": seed, "length": n} is n bytes from the Mulberry32 generator at that seed, random-looking but the same every time, so a vector can name a realistic file of any size in a line
         return Some(match (u32::try_from(seed), usize::try_from(length)) {
-            (Ok(seed), Ok(length)) => Ok(mulberry_data(seed, length)),
+            (Ok(seed), Ok(length)) => Ok(crate::mulberry_data(seed, length)),
             _ => Err(format!("not bytes: {v}")),
         });
     }

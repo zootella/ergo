@@ -56,6 +56,49 @@ import {
 	quotedToData,
 	spanEncode,
 	spanDecode,
+	intToText,
+	textToInt,
+	intToBase62,
+	base62ToInt,
+	isNumerals,
+	checkNumerals,
+	takeNumerals,
+	isLuhn,
+	mulberryData,
+	hashSize,
+	hashLength,
+	isHash,
+	checkHash,
+	randomBetween,
+	prefixAlphabet,
+	otpPrefix,
+	otpGenerate,
+	sameText,
+	checkSameText,
+	passwordBits,
+	passwordHash,
+	symmetricMakeKey,
+	encryptData,
+	decryptData,
+	hmacSha1,
+	hmacSha256,
+	curveMakeSigningKeys,
+	curveMakeAgreementKeys,
+	curveSign,
+	curveVerify,
+	curveDerive,
+	totpConstants,
+	isTotpSecret,
+	checkTotpSecret,
+	isTotpCode,
+	checkTotpCode,
+	totpEnroll,
+	totpIdentifier,
+	totpValidate,
+	totpGenerate,
+	hashCashMine,
+	hashCashSolve,
+	hashCashValidate,
 } from './ergo.js'
 import {call} from './driver.js'
 import {startEditions, stopEditions, chosenEditions} from './editions.js'
@@ -1323,6 +1366,591 @@ describe.skipIf(!javascriptChosen)('quoted encoding', () => {
 	})
 })
 
+describe.skipIf(!javascriptChosen)('integers as text', () => {
+	test('an integer has one text, and reads back only from it', () => {
+		expect(textToInt('-1')).toBe(-1)
+		expect(textToInt('0')).toBe(0)
+		expect(textToInt('1')).toBe(1)
+		expect(intToText(-5)).toBe('-5')
+		expect(intToText(0)).toBe('0')
+		expect(intToText(Number.MAX_SAFE_INTEGER)).toBe('9007199254740991')
+		expect(textToInt('9007199254740991')).toBe(Number.MAX_SAFE_INTEGER)
+
+		for (let s of ['', ' ', '05', '+5', ' 5', '5 ', '5.0', '1e3', '-0', '--5', '5abc', 'potato', '9007199254740992']) {
+			expect(() => textToInt(s), s).toThrow() // everything parseInt would have been lenient about
+		}
+		expect(() => textToInt(5)).toThrow() // a number isn't text
+		expect(() => intToText('5')).toThrow() // and text isn't a number
+		expect(() => intToText(2.5)).toThrow()
+	})
+	test('base62 writes an integer shorter than base10', () => {
+		expect(intToBase62(0)).toBe('0')
+		expect(intToBase62(9)).toBe('9') // same as base10
+		expect(intToBase62(10)).toBe('A')
+		expect(intToBase62(15)).toBe('F') // same as base16
+		expect(intToBase62(16)).toBe('G')
+		expect(intToBase62(61)).toBe('z')
+		expect(intToBase62(62)).toBe('10') // now base62 needs a second digit
+
+		function c(i, b10, b62) {
+			expect(intToText(i)).toBe(b10)
+			expect(intToBase62(i)).toBe(b62)
+			expect(base62ToInt(b62)).toBe(i) // and back
+		}
+		c(1716404608909, '1716404608909', 'UDX0oqz') // tick counts go from 13 characters to just 7!
+		c(9999999999999, '9999999999999', '2q3Rktod') // biggest number in same base10 length
+		c(Number.MAX_SAFE_INTEGER, '9007199254740991', 'fFgnDxSe7')
+
+		for (let s of ['', '00', '01', 'a b', 'a-b', 'fFgnDxSe8', 'zzzzzzzzzzzz']) expect(() => base62ToInt(s), s).toThrow() // blank, padded, not the alphabet, and past the ceiling
+		expect(() => intToBase62(-1)).toThrow()
+	})
+})
+
+describe.skipIf(!javascriptChosen)('numerals', () => {
+	test('asks whether text is only numerals, and takes the numerals out of text', () => {
+		expect(isNumerals()).toBe(false)
+		expect(isNumerals('')).toBe(false)
+		expect(isNumerals('0')).toBe(true)
+		expect(isNumerals('0 ')).toBe(false)
+
+		expect(isNumerals('123', 3)).toBe(true)
+		expect(isNumerals('123', 4)).toBe(false)
+		expect(isNumerals('', 0)).toBe(false) // length is correct, but is numerals needs non-blank
+		expect(isNumerals('١٢٣')).toBe(false) // numerals means 0 through 9, not the digits of another script
+		expect(checkNumerals('012345', 6)).toBe('012345') // passes the value through
+		expect(() => checkNumerals('12a')).toThrow()
+
+		expect(takeNumerals('')).toBe('')
+		expect(takeNumerals('A')).toBe('')
+		expect(takeNumerals('0123456789')).toBe('0123456789')
+		expect(takeNumerals(`  012345\t6789\n`)).toBe('0123456789')
+		expect(takeNumerals(' 0123456789 一二三 abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ .-_ 🌴? yes ')).toBe(
+			'0123456789',
+		)
+	})
+	test('the Luhn checksum', () => {
+		expect(isLuhn('0')).toBe(true) // single zero passes
+		expect(isLuhn('79927398713')).toBe(true) // classic test vector
+		expect(isLuhn('4539578763621486')).toBe(true) // valid visa
+		expect(isLuhn('5555555555554444')).toBe(true) // mastercard
+		expect(isLuhn('378282246310005')).toBe(true) // don't leave home without it
+
+		expect(isLuhn('79927398714')).toBe(false) // classic vector with bad check digit
+		expect(isLuhn('4539578763621487')).toBe(false) // visa with last digit off
+		expect(isLuhn('1234567812345678')).toBe(false) // random 16-digit fails
+
+		expect(isLuhn('4539 5787 6362 1486')).toBe(false) // only numerals pass, so take the spaces out first
+		expect(isLuhn('')).toBe(false)
+		expect(isLuhn()).toBe(false)
+	})
+})
+
+describe.skipIf(!javascriptChosen)('random and one-time codes', () => {
+	test('randomBetween lands in the range, and reaches both ends of it', () => {
+		function roll(low, high) {
+			// test to make sure the apis are there, and sanity check them
+			let seen = new Set()
+			for (let i = 0; i < 400; i++) {
+				let r = randomBetween(low, high)
+				if (!isInt(r) || r < low || r > high) return false
+				seen.add(r)
+			}
+			return high - low > 20 || (seen.has(low) && seen.has(high)) // a small range shows both ends in 400 rolls
+		}
+		expect(roll(0, 1)).toBe(true) // coin
+		expect(roll(1, 6)).toBe(true) // vegas
+		expect(roll(1, 20)).toBe(true) // D20
+		expect(roll(13, 19)).toBe(true)
+		expect(roll(0, 256)).toBe(true) // byte
+		expect(roll(-3, 3)).toBe(true)
+		expect(roll(0, Number.MAX_SAFE_INTEGER - 1)).toBe(true) // the widest range there is
+		expect(randomBetween(7, 7)).toBe(7) // a range of one
+
+		expect(() => randomBetween(6, 1)).toThrow() // backwards
+		expect(() => randomBetween(0, 1.5)).toThrow()
+		expect(() => randomBetween('1', 6)).toThrow()
+		expect(() => randomBetween(-5, Number.MAX_SAFE_INTEGER)).toThrow() // too wide to count exactly
+	})
+	test('otpPrefix chooses a letter from the hash of text', async () => {
+		expect(await otpPrefix('3IXdnF46zWIYmRb9TYFuw', 'ABCD')).toBe('A')
+		expect(await otpPrefix('4195KLh3ApK74M5gFHnbJ', 'ABCD')).toBe('D')
+		expect(await otpPrefix('6MIg9Bwj1ZC8wx6BLSgML', 'ABCD')).toBe('B')
+		expect(prefixAlphabet.includes(await otpPrefix('3IXdnF46zWIYmRb9TYFuw', prefixAlphabet))).toBe(true)
+	})
+	test('otpGenerate makes a code that is easy to read and type', () => {
+		// sanity check
+		for (let strength of [4, 6, 8, 12]) {
+			for (let i = 0; i < 50; i++) {
+				let code = otpGenerate(strength)
+				expect(code.length).toBe(strength) // correct length
+				expect(/^\d+$/.test(code)).toBe(true) // only digits 0-9
+				expect(code[0]).not.toBe('0') // no leading zero
+				expect(/(\d)\1\1/.test(code)).toBe(false) // no triple digits (e.g. "111")
+			}
+		}
+		expect(() => otpGenerate(0)).toThrow()
+	})
+})
+
+describe.skipIf(!javascriptChosen)('sameText', () => {
+	test('compares two secrets, and refuses a blank one', () => {
+		expect(sameText('password12345', 'password12345')).toBe(true)
+		expect(sameText('password12345', 'Password12345')).toBe(false) // case difference
+		expect(sameText('password12345', 'password12345x')).toBe(false) // extra letter
+		expect(sameText('password12345', 'password12345 ')).toBe(false) // trailing space; this is why we length prefix
+		expect(sameText(' a ', ' a ')).toBe(true) // a space at either end is content
+		expect(sameText('e\u0301', '\u00e9')).toBe(true) // the same character composed two ways
+
+		expect(() => sameText('', '')).toThrow() // two missing values never match
+		expect(() => sameText('a', ' ')).toThrow()
+		expect(() => sameText('a', 5)).toThrow()
+		checkSameText('a', 'a')
+		expect(() => checkSameText('a', 'b')).toThrow()
+	})
+})
+
+describe.skipIf(!javascriptChosen)('hash checks', () => {
+	test('what a hash looks like in base32', async () => {
+		let h = 'OJW3O2W4BCQTNLXSZPFMOTMVRSAXI354UD4HIHNQC6U35ZW3QZBA' // a real hash
+		expect(isHash(h)).toBe(true)
+		expect(isHash(Data({random: hashSize}).base32())).toBe(true) // and what a fresh one looks like
+		expect(isHash(await hashText('example'))).toBe(true)
+
+		expect(isHash()).toBe(false) // nothing
+		expect(isHash('')).toBe(false) // blank
+		expect(isHash(h.slice(1))).toBe(false) // too short
+		expect(isHash(h + 'A')).toBe(false) // too long
+		expect(isHash(h.toLowerCase())).toBe(false) // our base32 is uppercase only
+		expect(isHash('1' + h.slice(1))).toBe(false) // base32 has no 0, 1, 8, or 9
+		expect(isHash(' ' + h.slice(1))).toBe(false) // nor any space
+
+		expect(isHash(h.slice(0, -1) + 'Q')).toBe(true) // the last character can be A or Q
+		expect(isHash(h.slice(0, -1) + 'B')).toBe(false) // and nothing else, as B would set a bit past the end of the hash
+
+		expect(checkHash(h)).toBe(h) // passes the value through
+		expect(() => checkHash('not a hash')).toThrow()
+
+		let d = await sha256(Data({random: 500})) // hash 500 random bytes, different every time we run the test
+		expect(d.size()).toBe(hashSize) // 32 byte hash value, around 44 base62 characters
+		expect(d.base32().length).toBe(hashLength)
+	})
+})
+
+describe.skipIf(!javascriptChosen)('password', () => {
+	test('passwordBits counts a password by its variety and its length', () => {
+		expect(passwordBits('')).toBe(0) // nothing typed is no strength at all
+		expect(passwordBits('a')).toBe(4) // one lowercase letter is one of 26, and log2(26) is 4.7, which rounds down
+
+		expect(passwordBits('password')).toBe(37) // eight lowercase letters
+		expect(passwordBits('Password')).toBe(45) // one capital widens the pool for every character
+		expect(passwordBits('Password1')).toBe(53) // a numeral widens it again, and the password is one longer
+		expect(passwordBits('Password1!')).toBe(62) // and so does anything that isn't a letter or a numeral
+		expect(passwordBits('12345678')).toBe(26) // only numerals is a small pool
+
+		expect(passwordBits('correct horse battery staple')).toBe(146) // length counts for more than variety
+		expect(passwordBits('Tr0ub4dor&3')).toBe(68)
+		expect(passwordBits('aaaaaaaaaaa')).toBe(51)
+		expect(passwordBits('aaaaaaaaaaaaaa')).toBe(65)
+		expect(passwordBits('🌴')).toBe(7) // a character outside the basic plane counts as two, of the pool of 12
+		expect(() => passwordBits(5)).toThrow()
+	})
+	test('passwordHash runs PBKDF2 for the iterations it is given', async () => {
+		let saltData = Data({base62: 'LjTQvbuRfidxXbw7mE0bjj'})
+		let h1 = await passwordHash({passwordText: 'hi', iterations: 1000, saltData})
+		let h2 = await passwordHash({passwordText: 'hi', iterations: 1001, saltData})
+		expect(h1.size()).toBe(32)
+		expect(h1.base32()).toBe('IRN27U5MNOFDV7ZBFHSNLJAUJFF2SMKD4O4M7ZIDLGX2CEEUXOWQ')
+		expect(h2.base32()).not.toBe(h1.base32()) // one more iteration is a different hash
+		expect((await passwordHash({passwordText: 'e\u0301', iterations: 1000, saltData})).base32()).toBe(
+			(await passwordHash({passwordText: '\u00e9', iterations: 1000, saltData})).base32(),
+		) // the same characters typed two ways are the same password
+		expect((await passwordHash({passwordText: ' hi', iterations: 1000, saltData})).base32()).not.toBe(h1.base32()) // a space at the start of a password is part of the password
+
+		await expect(passwordHash({passwordText: ' ', iterations: 1000, saltData})).rejects.toThrow() // a password with nothing in it
+		await expect(passwordHash({passwordText: 'hi', iterations: 0, saltData})).rejects.toThrow()
+		await expect(passwordHash({passwordText: 'hi', iterations: 1000, saltData: Data({random: 15})})).rejects.toThrow() // the salt is 16 bytes
+	})
+	test('canonical normalization is important when passwords might be 🇫🇷', () => {
+		function b16(s) {
+			// base16 without any normalization; Data normalizes to NFC
+			let a = new TextEncoder().encode(s)
+			return Array.from(a, b => b.toString(16).padStart(2, '0')).join('')
+		}
+		let e = 'é' // demonstration of accented unicode characters and different normalized forms in javascript
+		let e1 = e.normalize('NFC') // the javascript string literal é is already in C form
+		let e2 = e.normalize('NFD') // convert it into D form
+		let e3 = e2.normalize('NFC') // round trip back to C form
+		expect(e.length == 1 && e1.length == 1 && e2.length == 2 && e3.length == 1).toBe(true)
+		expect(b16(e)).toBe('c3a9')
+		expect(b16(e1)).toBe('c3a9')
+		expect(b16(e2)).toBe('65cc81') // form D is different
+		expect(b16(e3)).toBe('c3a9')
+		expect(Data({text: e2}).base16()).toBe('c3a9') // and a Data brings it back to C
+	})
+})
+
+describe.skipIf(!javascriptChosen)('symmetric encryption', () => {
+	test('encrypts and decrypts with a new key', async () => {
+		let plainText = 'hello, this is a short message'
+		let keyData = await symmetricMakeKey()
+		expect(keyData.size()).toBe(32) // symmetric keys are 32 bytes
+		let cipherData = await encryptData(keyData, Data({text: plainText}))
+		let decryptedText = (await decryptData(keyData, cipherData)).text()
+		expect(decryptedText).toBe(plainText)
+
+		let again = await encryptData(keyData, Data({text: plainText}))
+		expect(again.base16()).not.toBe(cipherData.base16()) // a fresh initialization vector makes the same message different every time
+		expect(cipherData.size()).toBe(12 + plainText.length + 16) // the vector, the message, and the tag that catches a changed byte
+
+		let keyImported = Data({base62: keyData.base62()}) // taking it through base62 text
+		expect((await decryptData(keyImported, cipherData)).text()).toBe(plainText)
+		expect((await decryptData(keyData, await encryptData(keyData, Data({array: new Uint8Array(0)})))).size()).toBe(0) // a message of no bytes
+	})
+	test('decrypts premade ciphertext with a premade key, and refuses a wrong key or a changed byte', async () => {
+		let key = Data({base62: 'EtVcrWWKwMRSkcOwI0GjztMltipZXlKieRXJygDiveLh'}) // import a premade key
+		let p =
+			"Another message, let's make this one a little bit longer. There's important stuff to keep safe in here, no doubt!"
+
+		// test it encrypting and decrypting
+		let c = await encryptData(key, Data({text: p}))
+		let d = await decryptData(key, c)
+		expect(d.text()).toBe(p)
+
+		// here's some premade ciphertext, let's decrypt it as well
+		let c2 = Data({
+			base62:
+				'9rvozTn89KacmVq0SNJB3DbRRdrJNARwr7I7szYrm17igrKdiav90UOlzTV1OgOcgnBzggjz4dzdMQ2UcwLiteSrmHWH1AHJrZH9XmRLJomhQQK33xzrRHuH9Gtbv7RIowaebie3rlxvh8Ucagz1K8Iz6r3lSI33bmlwmaqs0ANiGFZaFrAWLfxuSHlDEZ',
+		})
+		let d2 = await decryptData(key, c2)
+		expect(d2.text()).toBe(p)
+
+		await expect(decryptData(await symmetricMakeKey(), c2)).rejects.toThrow() // another key
+		let changed = c2.clipCopy(0, c2.size()).array()
+		changed[20] ^= 1
+		await expect(decryptData(key, Data({array: changed}))).rejects.toThrow() // one bit of the cipher bytes
+		await expect(decryptData(key, Data({array: new Uint8Array(5)}))).rejects.toThrow() // too short to hold even the vector
+		await expect(encryptData(Data({random: 31}), Data({text: p}))).rejects.toThrow() // a key of the wrong size
+	})
+})
+
+describe.skipIf(!javascriptChosen)('hmac', () => {
+	test('signs a message with a shared secret', async () => {
+		let sharedSecretData = Data({base16: 'f9b9079fa7021b0c67f26de8758cde5b02e1944dade0e9041d00e808a4b21cc7'}) // example shared secret both sides have secure
+		let signature = await hmacSha256(sharedSecretData, Data({text: 'example message'}))
+		expect(signature.size()).toBe(hashSize) // hmac hashes are 32 bytes
+		expect(signature.base16()).toBe('1b8f8b63c8bacedebe05f030e05f325c185cb8fe771abcb07987688e823928b4')
+		expect(signature.base64()).toBe('G4+LY8i6zt6+BfAw4F8yXBhcuP53GryweYdojoI5KLQ=')
+
+		let path = '/folder1/folder2/'
+		let tick = '1733765298051'
+		let seed = 'gFpzqGE3YVZkpazvNC9hQ' // we're throwing in a random seed, probably unnecessarily
+		let message = `path=${encodeURIComponent(path)}&tick=${tick}&seed=${seed}` // compose a query string
+		expect((await hmacSha256(sharedSecretData, Data({text: message}))).base64()).toBe(
+			'qDOJXeFRSZLnuI5mm+YnZ9lIBCr87y/yA7vyXxfGqTc=',
+		)
+	})
+	test("matches the RFCs' own test cases", async () => {
+		let key = Data({base16: '0b'.repeat(20)}) // RFC 2202 and RFC 4231, test case 1
+		let message = Data({text: 'Hi There'})
+		expect((await hmacSha1(key, message)).base16()).toBe('b617318655057264e28bc0b6fb378c8ef146be00')
+		expect((await hmacSha256(key, message)).base16()).toBe(
+			'b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7',
+		)
+		let jefe = Data({text: 'Jefe'}) // test case 2
+		let what = Data({text: 'what do ya want for nothing?'})
+		expect((await hmacSha1(jefe, what)).base16()).toBe('effcdf6ae5eb2fa2d27416d5f184df9c259a7c79')
+		expect((await hmacSha256(jefe, what)).base16()).toBe(
+			'5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843',
+		)
+
+		expect((await hmacSha1(key, Data({array: new Uint8Array(0)}))).size()).toBe(20) // a message of no bytes is fine
+		await expect(hmacSha1(Data({array: new Uint8Array(0)}), message)).rejects.toThrow() // a secret of no bytes isn't
+	})
+})
+
+describe.skipIf(!javascriptChosen)('curve', () => {
+	test('sign and verify with fresh keys each run', async () => {
+		let keys = await curveMakeSigningKeys()
+		let trueMessage = 'here is a plaintext message to sign. file 456789, please.'
+		let signatureData = await curveSign(keys.privateKey, Data({text: trueMessage}))
+		expect(signatureData.size()).toBe(64) // signature is 64 bytes, around 87 base62 characters
+		let signatureDataRemade = Data({base62: signatureData.base62()}) // go through text like we sent it over the wire
+
+		expect(await curveVerify(keys.publicKey, signatureDataRemade, Data({text: trueMessage}))).toBe(true)
+
+		let signatureDataWrong = Data({
+			base16:
+				'701a04a33314603371b7833301191deea5cf1d70ce93ffb0707fdb8ca400e1132351ac2e11bb12472d2992e61d3d668e5442caa620d3aaf34db61d26aeffbad9',
+		})
+		expect(await curveVerify(keys.publicKey, signatureDataWrong, Data({text: trueMessage}))).toBe(false) // transplanted signature
+
+		let wrongMessage = 'here is a plaintext message to sign. file 111222, please.'
+		expect(await curveVerify(keys.publicKey, signatureDataRemade, Data({text: wrongMessage}))).toBe(false) // tampered message
+	})
+	test("alice and bob derive the same shared secret from each other's public keys", async () => {
+		let alice = await curveMakeAgreementKeys()
+		let bob = await curveMakeAgreementKeys()
+
+		let secretAlice = await curveDerive(alice.privateKey, bob.publicKey)
+		let secretBob = await curveDerive(bob.privateKey, alice.publicKey)
+		expect(secretAlice.base62()).toBe(secretBob.base62()) // same shared secret from both sides
+		expect(secretAlice.size()).toBe(hashSize) // 32 bytes, ready to use as an AES-256 key
+	})
+	test('what a key looks like: a public key is 65 bytes, and a private key is 97, starting with its own public key', async () => {
+		for (let keys of [await curveMakeSigningKeys(), await curveMakeAgreementKeys()]) {
+			expect(keys.publicKey.size() == 65 && keys.publicKey.get(0) == 4).toBe(true) // 65 bytes: the byte 4, then x, then y
+			expect(keys.privateKey.size()).toBe(97) // 97 bytes: the public key, then the secret number
+			expect(keys.privateKey.clipView(0, 65).base16()).toBe(keys.publicKey.base16()) // the first 65 bytes of a private key are the public key that goes with it
+		}
+	})
+	test('premade keys written out as bytes; these values pin the key format for any other implementation', async () => {
+		let signPrivate = Data({
+			base16:
+				'04cfd7b9a773404a60c76636609f36d17c44ad0faaf71f622dd54ad3ab6c04540bec56eb74dcba7a2d53a87e431df9e6b4136a642e6a24b4de9cea8391252767d94f8aabd9f10e29902ce92959aa2af01c3fa467105dff97d9cdfc28d9d8d9e90c',
+		})
+		let signPublic = Data({
+			base16:
+				'04cfd7b9a773404a60c76636609f36d17c44ad0faaf71f622dd54ad3ab6c04540bec56eb74dcba7a2d53a87e431df9e6b4136a642e6a24b4de9cea8391252767d9',
+		})
+		let message = 'another plaintext message. file 852963, please.'
+		let premade = Data({
+			base62: '5pinSlkiWpC73iszJtg5QUsFKcAfxP5lQaOnzEP6MeJUWiQ7ihLRNUpKzF6QiS5Zl6OhksO9Zz9jmoMSFRXlIcQI',
+		})
+		let never = Data({base62: 'ZLOrDBRVT4gf5FS53He0WFNqCKp4tI2rY9fVYf5bG7ZqGQyHFjM97YCHr660soNiVvxPUuU1KkZuhUtwAia3k8'})
+		expect(await curveVerify(signPublic, premade, Data({text: message}))).toBe(true) // a signature made earlier still verifies
+		let live = await curveSign(signPrivate, Data({text: message}))
+		expect(await curveVerify(signPublic, live, Data({text: message}))).toBe(true) // and so does one made now, which is different every time
+		expect(await curveVerify(signPublic, live, Data({text: message + ' '}))).toBe(false) // but not against a message even one space longer
+		expect(await curveVerify(signPublic, never, Data({text: message}))).toBe(false) // nor does a signature that was never made with this key
+
+		let alicePrivate = Data({
+			base16:
+				'04562dcf12f2f081d19eca4f9daa24ef5b221de83a053a04f870f501d29284938c0abf73c6d5cf8c6380f893e997f5b2b7d7362218d3c3c0fb45e330f67804574ffbbec72a3c02e0ae17cff39f14daca047a3f7f211c04be7ad052730333c9800c',
+		})
+		let alicePublic = Data({
+			base16:
+				'04562dcf12f2f081d19eca4f9daa24ef5b221de83a053a04f870f501d29284938c0abf73c6d5cf8c6380f893e997f5b2b7d7362218d3c3c0fb45e330f67804574f',
+		})
+		let bobPrivate = Data({
+			base16:
+				'04d2d37e7a2e55053bfc92fa3e6dcd4996c9cf1c06fee164c262297d7dd2e65ab8d0b4de7d16e4572b5b1c86743f9fdee6b7bcceaba46e8d6f95f302e0a25c17a9baa886b1b23349a30c8c2747c8d6706ce499d14238d259c4b57755e08dfa662a',
+		})
+		let bobPublic = Data({
+			base16:
+				'04d2d37e7a2e55053bfc92fa3e6dcd4996c9cf1c06fee164c262297d7dd2e65ab8d0b4de7d16e4572b5b1c86743f9fdee6b7bcceaba46e8d6f95f302e0a25c17a9',
+		})
+		expect((await curveDerive(alicePrivate, bobPublic)).base62()).toBe('Y0N4czvmiVylHBsDiLdSMdoYiTQ394MYYLXgsgryNar8') // the known shared secret, from alice's side
+		expect((await curveDerive(bobPrivate, alicePublic)).base62()).toBe('Y0N4czvmiVylHBsDiLdSMdoYiTQ394MYYLXgsgryNar8') // and from bob's
+		expect((await curveDerive(alicePrivate, signPublic)).base62()).not.toBe(
+			'Y0N4czvmiVylHBsDiLdSMdoYiTQ394MYYLXgsgryNar8',
+		) // and with any other key, another secret
+
+		// what the readers refuse
+		let m = Data({text: message})
+		await expect(curveVerify(signPublic.clipCopy(0, 64), premade, m)).rejects.toThrow() // a public key of the wrong size
+		let not4 = signPublic.clipCopy(0, 65).array()
+		not4[0] = 2
+		await expect(curveVerify(Data({array: not4}), premade, m)).rejects.toThrow() // or not starting with the byte 4
+		let off = signPublic.clipCopy(0, 65).array()
+		off[64] ^= 1
+		await expect(curveVerify(Data({array: off}), premade, m)).rejects.toThrow() // or a point that isn't on the curve
+		await expect(curveSign(signPublic, m)).rejects.toThrow() // a public key where a private one goes
+		let mixed = Bin(97) // a private key whose number doesn't produce its point: alice's point with bob's number
+		mixed.add(alicePublic)
+		mixed.add(bobPrivate.clipView(65, 97))
+		await expect(curveDerive(mixed.data(), bobPublic)).rejects.toThrow()
+		expect(await curveVerify(signPublic, premade.clipView(0, 63), m)).toBe(false) // a signature of the wrong size is just not a signature
+	})
+	test('alice signs an open letter that anyone can verify is from her', async () => {
+		let alice = await curveMakeSigningKeys()
+
+		let letter = 'To whom it may concern: the bridge grant is approved and construction may begin.'
+		let signature = await curveSign(alice.privateKey, Data({text: letter}))
+
+		expect(await curveVerify(alice.publicKey, signature, Data({text: letter}))).toBe(true) // anyone with alice's public key can verify
+
+		let tampered = 'To whom it may concern: the bridge grant is denied.'
+		expect(await curveVerify(alice.publicKey, signature, Data({text: tampered}))).toBe(false) // tampered letter fails
+	})
+	test('alice sends bob a private message; bob knows only alice could have sent it', async () => {
+		let aliceSign = await curveMakeSigningKeys() // alice's signing keypair (ECDSA)
+		let aliceAgree = await curveMakeAgreementKeys() // alice's key agreement keypair (ECDH)
+		let bobAgree = await curveMakeAgreementKeys() // bob's key agreement keypair (ECDH)
+
+		// alice composes and signs her message
+		let message = 'Dear Bob, meet me at the library at noon.'
+		let signature = await curveSign(aliceSign.privateKey, Data({text: message}))
+
+		// alice derives the shared secret with bob and encrypts message+signature together
+		let sharedKey = await curveDerive(aliceAgree.privateKey, bobAgree.publicKey)
+		let letter = Outline('letter')
+		letter.add(Outline('message', Data({text: message})))
+		letter.add(Outline('signature', signature))
+		let envelope = await encryptData(sharedKey, letter.data())
+
+		// bob derives the same shared secret and opens the envelope
+		let sharedKeyBob = await curveDerive(bobAgree.privateKey, aliceAgree.publicKey)
+		let opened = dataToOutline(await decryptData(sharedKeyBob, envelope))
+		expect(opened.n('message').value().text()).toBe(message) // bob reads the message
+
+		// bob verifies alice's signature to confirm she wrote it
+		expect(await curveVerify(aliceSign.publicKey, opened.n('signature').value(), opened.n('message').value())).toBe(
+			true,
+		)
+	})
+})
+
+describe.skipIf(!javascriptChosen)('totp', () => {
+	test('asks about a secret and a code', () => {
+		expect(checkTotpSecret('X7C25WC6CUCF77BO7BOCVUHAZ553UKYA')).toBe('X7C25WC6CUCF77BO7BOCVUHAZ553UKYA')
+		expect(checkTotpCode('012345')).toBe('012345') // sanity check that these don't throw
+		expect(isTotpSecret(Data({random: totpConstants.secretSize}).base32())).toBe(true) // any 20 bytes
+		expect(isTotpSecret(Data({random: 19}).base32())).toBe(false)
+		expect(isTotpSecret(Data({random: 21}).base32())).toBe(false)
+		expect(isTotpSecret('x7c25wc6cucf77bo7bocvuhaz553ukya')).toBe(false) // our base32 is uppercase only
+		expect(isTotpSecret()).toBe(false)
+		expect(isTotpCode('12345')).toBe(false)
+		expect(isTotpCode('1234567')).toBe(false)
+		expect(isTotpCode('12345a')).toBe(false)
+		expect(isTotpCode(123456)).toBe(false) // a code is text, since it can start 0
+		expect(() => checkTotpSecret('nope')).toThrow()
+		expect(() => checkTotpCode('nope')).toThrow()
+	})
+	test('enroll: URI formatting, identifier, all fields', async () => {
+		let enrollment = await totpEnroll({
+			secret: Data({base32: 'SA4HLDKMWX7O5EQSMP737UQMW6HUEQHR'}),
+			account: 'Alice',
+			brand: 'ExampleSite',
+			label: true,
+		})
+		expect(enrollment.secret).toBe('SA4HLDKMWX7O5EQSMP737UQMW6HUEQHR')
+		expect(enrollment.identifier).toBe('g3')
+		expect(enrollment.title).toBe('ExampleSite: Alice [g3]')
+		expect(enrollment.uri).toBe(
+			'otpauth://totp/ExampleSite%3AAlice%20%5Bg3%5D?secret=SA4HLDKMWX7O5EQSMP737UQMW6HUEQHR&algorithm=SHA1&digits=6&period=30&issuer=ExampleSite',
+		)
+
+		// enroll: special characters in account get correctly URI-encoded
+		let e2 = await totpEnroll({
+			secret: Data({base32: 'CODR6DBT7Q67CPU62ELIYOBH5MND2CUN'}),
+			account: 'alice@gmail.com',
+			brand: 'myapp.io',
+			label: true,
+		})
+		expect(e2.identifier).toBe('w3')
+		expect(e2.uri).toBe(
+			'otpauth://totp/myapp.io%3Aalice%40gmail.com%20%5Bw3%5D?secret=CODR6DBT7Q67CPU62ELIYOBH5MND2CUN&algorithm=SHA1&digits=6&period=30&issuer=myapp.io',
+		)
+
+		// enroll: random secret path produces well-shaped URI
+		let e3 = await totpEnroll({account: '@alice.jones', brand: 'examplesite.com'})
+		expect(e3.uri.startsWith('otpauth://totp/examplesite.com%3A%40alice.jones?secret=')).toBe(true)
+		expect(e3.uri.endsWith('&algorithm=SHA1&digits=6&period=30&issuer=examplesite.com')).toBe(true)
+		expect(isTotpSecret(e3.secret)).toBe(true)
+		expect(e3.title).toBe('examplesite.com: @alice.jones') // without label, the identifier stays out of what the app shows
+		expect(await totpIdentifier({secret: Data({base32: 'SA4HLDKMWX7O5EQSMP737UQMW6HUEQHR'})})).toBe('g3')
+
+		await expect(totpEnroll({account: '', brand: 'examplesite.com'})).rejects.toThrow() // a brand and an account are required
+		await expect(totpEnroll({account: 'Alice', brand: ' '})).rejects.toThrow()
+		await expect(totpEnroll({account: 'Alice', brand: 'ExampleSite', secret: Data({random: 10})})).rejects.toThrow() // a secret is 20 bytes
+	})
+	test('generate and validate', async () => {
+		// RFC 6238 Appendix B test vectors for generate
+		let rfc = Data({text: '12345678901234567890'})
+		expect(await totpGenerate({secret: rfc, now: 59000})).toBe('287082')
+		expect(await totpGenerate({secret: rfc, now: 1111111109000})).toBe('081804')
+		expect(await totpGenerate({secret: rfc, now: 1111111111000})).toBe('050471')
+		expect(await totpGenerate({secret: rfc, now: 1234567890000})).toBe('005924')
+		expect(await totpGenerate({secret: rfc, now: 2000000000000})).toBe('279037')
+		expect(await totpGenerate({secret: rfc, now: 20000000000000})).toBe('353130') // the year 2603, where the count of periods still fits in 32 bits
+
+		// generate: same code within a period, different code across period boundaries
+		let secret = Data({base32: 'AKXFF73AHHKW2WREOTTXIGCFAXFQV4QP'})
+		let t = 1756593477167
+		expect(await totpGenerate({secret, now: t})).toBe('585017')
+		expect(await totpGenerate({secret, now: t + 1 * Time.second})).toBe('585017')
+		expect(await totpGenerate({secret, now: t + 30 * Time.second})).toBe('691316')
+		expect(await totpGenerate({secret, now: t + 60 * Time.second})).toBe('546345')
+		expect(await totpGenerate({secret, now: t + 90 * Time.second})).toBe('857364')
+
+		// validate: window accepts ±1 period, rejects ±2
+		let code = '585017'
+		expect(await totpValidate({secret, code, now: t - 60 * Time.second})).toBe(false)
+		expect(await totpValidate({secret, code, now: t - 30 * Time.second})).toBe(true)
+		expect(await totpValidate({secret, code, now: t})).toBe(true)
+		expect(await totpValidate({secret, code, now: t + 30 * Time.second})).toBe(true)
+		expect(await totpValidate({secret, code, now: t + 60 * Time.second})).toBe(false)
+
+		expect(await totpValidate({secret, code: 'nope', now: t})).toBe(false) // a code that isn't one is just wrong
+		expect(await totpValidate({secret, code: 585017, now: t})).toBe(false) // and a code is text, never a number
+		expect(await totpValidate({secret: rfc, code: await totpGenerate({secret: rfc, now: 0}), now: 0})).toBe(true) // the first period of 1970 has none before it
+		await expect(totpValidate({secret, code})).rejects.toThrow() // the time is required
+		await expect(totpGenerate({secret, now: -1})).rejects.toThrow()
+	})
+})
+
+describe.skipIf(!javascriptChosen)('hash cash', () => {
+	test('a fixed nonce always mines the same ticket, so these values pin the format for any other implementation', async () => {
+		let settings = {pepper: 'Fuji', difficulty: 6, quantity: 4} // easy puzzles, so mining takes a few hundred tries rather than seconds
+		let now = 1763757228065
+		let nonce = Data({base16: '000102030405060708090a0b0c0d0e0f'})
+		let ticket = await hashCashSolve({...settings, nonce, now})
+		expect(ticket).toBe('Fuji.11421lI50jS82IdB31rE3l.1763757228065.6.4.114.65.62.56') // the header's five parts, then the smallest solution to each of the four puzzles
+
+		async function valid(ticket, different) {
+			return await hashCashValidate({ticket, now, spent: new Set(), ...settings, ...different}) // validate with a fresh box, and one thing different
+		}
+		expect(await valid(ticket)).toBe(true) // the happy path
+
+		expect(await valid(ticket, {pepper: 'Kita'})).toBe(false) // a server asking for anything different turns the ticket away: another pepper
+		expect(await valid(ticket, {difficulty: 7})).toBe(false) // harder puzzles
+		expect(await valid(ticket, {quantity: 5})).toBe(false) // more of them
+		expect(await valid(ticket, {quantity: 3})).toBe(false) // or fewer, so a ticket can't be trimmed either
+		expect(await valid(ticket, {size: 32})).toBe(false) // or a longer nonce
+
+		expect(await valid(ticket, {now: now + Time.minute})).toBe(true) // the time in a ticket can be a minute behind the server's clock
+		expect(await valid(ticket, {now: now + Time.minute + 1})).toBe(false) // but no older
+		expect(await valid(ticket, {now: now - Time.minute})).toBe(true) // or a minute ahead, for a page whose clock runs fast
+		expect(await valid(ticket, {now: now - Time.minute - 1})).toBe(false)
+
+		expect(await valid(ticket.replace('.114.65.', '.115.65.'))).toBe(false) // a wrong solution to the first puzzle
+		expect(await valid(ticket.replace('.114.65.', '.65.114.'))).toBe(false) // and two right solutions in each other's places, since each only wins its own puzzle
+		expect(await valid(ticket.replace('1763757228065', '1763757228066'))).toBe(false) // and a ticket moved to another time, as the time is in what every puzzle hashes
+
+		let spent = new Set() // now one box across several tickets, the way a server keeps it
+		expect(await hashCashValidate({ticket, now, spent, ...settings})).toBe(true)
+		expect(spent.has('11421lI50jS82IdB31rE3l')).toBe(true) // accepting a ticket leaves its nonce in the box
+		expect(await hashCashValidate({ticket, now, spent, ...settings})).toBe(false) // so the same ticket can't be spent twice
+		let spent2 = new Set()
+		expect(await hashCashValidate({ticket: ticket.replace('.114.65.', '.115.65.'), now, spent: spent2, ...settings}))
+			.toBe(false)
+		expect(spent2.size).toBe(0) // and a ticket that fails leaves nothing behind
+
+		await expect(hashCashValidate({ticket, spent: new Set(), ...settings})).rejects.toThrow() // the time is required, since a missing one would compare as never expired
+	})
+	test('mine a ticket with a fresh random nonce, as a page would', async () => {
+		let now = Date.now()
+		let {ticket, duration} = await hashCashMine({now, difficulty: 4, quantity: 3}) // very easy, a few dozen tries
+		expect(ticket.split('.').length).toBe(5 + 3)
+		expect(duration >= 0).toBe(true)
+		expect(await hashCashValidate({ticket, now, spent: new Set(), difficulty: 4, quantity: 3})).toBe(true)
+		expect(await hashCashValidate({ticket, now, spent: new Set()})).toBe(false) // but it's nowhere near what the default settings ask
+		await expect(hashCashMine({now, pepper: 'a.b', difficulty: 4, quantity: 3})).rejects.toThrow() // a period would look like the end of the pepper
+	})
+})
+
+describe.skipIf(!javascriptChosen)('mulberry', () => {
+	test('makes the same random-looking bytes from the same seed, every time', () => {
+		let d = mulberryData({seed: 12345, size: 10})
+		expect(d.size()).toBe(10)
+		expect(d.base16()).toBe(mulberryData({seed: 12345, size: 10}).base16())
+		expect(mulberryData({seed: 12345, size: 6}).base16()).toBe(d.clipView(0, 6).base16()) // a shorter one is the start of a longer one
+		expect(mulberryData({seed: 12346, size: 10}).base16()).not.toBe(d.base16())
+		expect(mulberryData({seed: 0, size: 0}).size()).toBe(0)
+		expect(() => mulberryData({seed: -1, size: 4})).toThrow()
+	})
+})
+
 //           _ _ _   _
 //   ___  __| (_) |_(_) ___  _ __  ___
 //  / _ \/ _` | | __| |/ _ \| '_ \/ __|
@@ -1409,6 +2037,121 @@ describe('editions', () => {
 	})
 
 	// Tag is random, so the vectors can't pin it; these scripted tests check what every edition's tags have in common
+	// what draws from the random source can't be a vector, so these are scripted: each edition makes something, and every edition checks it
+	describe('random numbers and one-time codes, every edition', () => {
+		test('randomBetween lands in the range, reaches both ends of it, and refuses a range that is backwards', async () => {
+			for (let [name, e] of Object.entries(editions)) {
+				for (let [low, high] of [[0, 1], [1, 6], [-3, 3]]) {
+					let seen = new Set()
+					for (let i = 0; i < 200; i++) {
+						let r = await e.randomBetween(low, high)
+						expect(Number.isSafeInteger(r) && r >= low && r <= high, name).toBe(true)
+						seen.add(r)
+					}
+					expect(seen.has(low) && seen.has(high), name).toBe(true)
+				}
+				expect(await e.randomBetween(7, 7), name).toBe(7) // a range of one
+				let wide = await e.randomBetween(0, 9007199254740990) // the widest range there is
+				expect(Number.isSafeInteger(wide) && wide >= 0, name).toBe(true)
+				await expectRefused(e.randomBetween(6, 1), name)
+				await expectRefused(e.randomBetween(-5, 9007199254740991), name) // too wide to count exactly
+			}
+		})
+		test('otpGenerate makes numerals that never start 0 and never repeat three in a row', async () => {
+			for (let [name, e] of Object.entries(editions)) {
+				for (let strength of [1, 4, 6, 12]) {
+					for (let i = 0; i < 40; i++) {
+						let code = await e.otpGenerate(strength)
+						expect(code, name).toMatch(/^[0-9]+$/)
+						expect(code.length, name).toBe(strength)
+						expect(code[0], name).not.toBe('0')
+						expect(/(\d)\1\1/.test(code), name).toBe(false)
+					}
+				}
+				await expectRefused(e.otpGenerate(0), name)
+			}
+		})
+	})
+	describe('encryption and signing, every edition', () => {
+		let message = {base16: '68656c6c6f2c2074686973206973206120736861726564206d657373616765'} // "hello, this is a shared message"
+		test('what any edition encrypts, every edition decrypts', async () => {
+			for (let [maker, m] of Object.entries(editions)) {
+				let key = await m.symmetricMakeKey()
+				expect(key.base16.length, maker).toBe(64) // 32 bytes
+				let cipher = await m.encryptData(key, message)
+				let again = await m.encryptData(key, message)
+				expect(cipher.base16.length, maker).toBe(2 * (12 + 31 + 16)) // the vector, the message, and the tag
+				expect(again.base16, maker).not.toBe(cipher.base16) // a fresh vector every time
+				for (let [reader, r] of Object.entries(editions)) {
+					expect(await r.decryptData(key, cipher), `${maker} to ${reader}`).toEqual(message)
+				}
+			}
+		})
+		test('what any edition signs, every edition verifies', async () => {
+			let other = {base16: '68656c6c6f'}
+			for (let [maker, m] of Object.entries(editions)) {
+				let keys = await m.curveMakeSigningKeys()
+				expect(keys.publicKey.base16.length, maker).toBe(130) // 65 bytes
+				expect(keys.publicKey.base16.slice(0, 2), maker).toBe('04')
+				expect(keys.privateKey.base16.length, maker).toBe(194) // 97 bytes
+				expect(keys.privateKey.base16.slice(0, 130), maker).toBe(keys.publicKey.base16) // a private key starts with its own public key
+				let signature = await m.curveSign(keys.privateKey, message)
+				expect(signature.base16.length, maker).toBe(128) // 64 bytes
+				for (let [reader, r] of Object.entries(editions)) {
+					expect(await r.curveVerify(keys.publicKey, signature, message), `${maker} to ${reader}`).toBe(true)
+					expect(await r.curveVerify(keys.publicKey, signature, other), `${maker} to ${reader}`).toBe(false)
+				}
+			}
+		})
+		test('any two editions derive the same shared secret', async () => {
+			let pairs = {}
+			for (let [name, e] of Object.entries(editions)) pairs[name] = await e.curveMakeAgreementKeys()
+			for (let [a, ea] of Object.entries(editions)) {
+				for (let [b, eb] of Object.entries(editions)) {
+					let fromA = await ea.curveDerive(pairs[a].privateKey, pairs[b].publicKey)
+					let fromB = await eb.curveDerive(pairs[b].privateKey, pairs[a].publicKey)
+					expect(fromA.base16.length, `${a} and ${b}`).toBe(64) // 32 bytes
+					expect(fromA, `${a} and ${b}`).toEqual(fromB)
+				}
+			}
+		})
+	})
+	describe('totp and hash cash, every edition', () => {
+		test('totpEnroll makes a new secret when it is not handed one', async () => {
+			for (let [name, e] of Object.entries(editions)) {
+				let enrollment = await e.totpEnroll('examplesite.com', '@alice.jones', null, false)
+				expect(enrollment.uri.startsWith('otpauth://totp/examplesite.com%3A%40alice.jones?secret='), name).toBe(true)
+				expect(enrollment.uri.endsWith('&algorithm=SHA1&digits=6&period=30&issuer=examplesite.com'), name).toBe(true)
+				expect(enrollment.title, name).toBe('examplesite.com: @alice.jones')
+				expect(enrollment.identifier, name).toMatch(/^[a-z][0-9]$/)
+				for (let [reader, r] of Object.entries(editions)) {
+					expect(await r.isTotpSecret(enrollment.secret), `${name} to ${reader}`).toBe(true)
+				}
+				let another = await e.totpEnroll('examplesite.com', '@alice.jones', null, false)
+				expect(another.secret, name).not.toBe(enrollment.secret)
+			}
+		})
+		test('a ticket any edition mines, every edition accepts, once', async () => {
+			let settings = {pepper: 'Fuji', size: 16, difficulty: 4, quantity: 3, expiration: 60000} // very easy, a few dozen tries
+			let now = 1763757228065
+			for (let [miner, m] of Object.entries(editions)) {
+				let {ticket, duration} = await m.hashCashMine(now, settings)
+				expect(ticket.split('.').length, miner).toBe(5 + 3)
+				expect(Number.isSafeInteger(duration) && duration >= 0, miner).toBe(true)
+				let nonce = ticket.split('.')[1]
+				for (let [server, s] of Object.entries(editions)) {
+					expect(await s.hashCashValidate(ticket, now, [], settings), `${miner} to ${server}`).toEqual({
+						valid: true,
+						spent: [nonce],
+					})
+					expect(await s.hashCashValidate(ticket, now, [nonce], settings), `${miner} to ${server}`).toEqual({
+						valid: false,
+						spent: [nonce],
+					})
+				}
+			}
+		})
+	})
 	describe('Tag, every edition', () => {
 		test('is 21 letters and numerals, and never repeats', async () => {
 			for (let [name, e] of Object.entries(editions)) {
@@ -1656,6 +2399,29 @@ function mutatedText(s) {
 }
 
 describe.skipIf(!fuzzSeconds)('fuzz', () => {
+	describe.skipIf(!javascriptChosen)('slow on purpose, javascript alone', () => {
+		test('passwordHash at full strength, millions of iterations', async () => {
+			let saltData = Data({base62: 'LjTQvbuRfidxXbw7mE0bjj'})
+			async function f(expected, cycles, passwordText) {
+				let t = Date.now()
+				let h = await passwordHash({passwordText, iterations: cycles * 100_000, saltData})
+				expect(h.base32()).toBe(expected)
+				console.log(`password hashing ${cycles * 100_000} iterations took ${Date.now() - t}ms`) // we target 500, but it's faster, ~400 in node, ~333 in chrome
+			}
+			await f('EXTNMFVLHQJCEFFJHVKDXPUGBSOO4HDQXUHHKMHSB6WKX2PR2CIQ', 39, 'hi')
+			await f('ALEXKRISVXSK5LCNJFA6PWE3JHDNDZGFC6X557ZJEV6WS7TY2M3Q', 40, 'hi')
+			await f('GIFGRZYZW4PUMPQUH2REIARET34PDCUTGFLIAFKQ7BG3ZJW4OFFQ', 41, 'hi')
+			await f('XRTVTGXEBX5TRTPQVCCUJE6SM7WOQ2XH3A5X72TJHKOR5GOVTZQA', 42, 'hi') // seemingly, easter eggs abound 🥚
+		}, 60 * Time.second)
+		test('hash cash, one ticket to the default settings', async () => {
+			let now = Date.now() // outside this demonstration, the page and server clocks won't be synchronized, of course
+			let spent = new Set() // the server's box of nonces from tickets it has taken, for best effort prevention of double-spends
+			let {ticket, duration} = await hashCashMine({now}) // page must do work to make a winning ticket to the server's stated requirements
+			expect(await hashCashValidate({ticket, now, spent})).toBe(true)
+			expect(await hashCashValidate({ticket, now, spent})).toBe(false) // the same ticket a second time
+			console.log(`mined a hash cash ticket of 20 puzzles at 14 bits in ${duration}ms`)
+		}, 120 * Time.second)
+	})
 	test.skipIf(!javascriptChosen)(
 		'a random tick round-trips through both text forms in javascript alone, in-process',
 		() => {

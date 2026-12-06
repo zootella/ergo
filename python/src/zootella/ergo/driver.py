@@ -10,13 +10,17 @@ import sys
 from zootella.ergo import (
     BLAKE3,
     DAY_NAMES,
+    HASH_LENGTH,
     HASH_PROTOCOL,
+    HASH_SIZE,
     MONTH_NAMES,
     OUTLINE_LIMITS,
+    PREFIX_ALPHABET,
     SHA1,
     SHA256,
     TAG_LENGTH,
     Bin,
+    CurveKeys,
     Data,
     FujiHasher,
     HashMeasurement,
@@ -27,37 +31,70 @@ from zootella.ergo import (
     Size,
     Span,
     Time,
+    TotpConstants,
+    base62_to_int,
     blake3,
+    check_hash,
     check_int,
     check_int0,
     check_int1,
+    check_numerals,
     check_outline_name,
+    check_same_text,
     check_string,
     check_tag,
     check_text,
     check_tick,
+    check_totp_code,
+    check_totp_secret,
+    curve_derive,
+    curve_make_agreement_keys,
+    curve_make_signing_keys,
+    curve_sign,
+    curve_verify,
     cut,
     cut2,
     cut_after_last,
     cut_last,
     data_to_outline,
     data_to_quoted,
+    decrypt_data,
     deindent,
+    encrypt_data,
+    hash_cash_mine,
+    hash_cash_solve,
+    hash_cash_validate,
     hash_file,
     hash_measure,
     hash_stream,
     hash_stripe_overlap,
     hash_text,
+    hmac_sha1,
+    hmac_sha256,
+    int_to_base62,
+    int_to_text,
+    is_hash,
     is_int,
     is_int0,
     is_int1,
+    is_luhn,
+    is_numerals,
     is_outline_name,
     is_string,
     is_tag,
     is_text,
     is_tick,
+    is_totp_code,
+    is_totp_secret,
     iso_to_tick,
+    mulberry_data,
+    otp_generate,
+    otp_prefix,
+    password_bits,
+    password_hash,
     quoted_to_data,
+    random_between,
+    same_text,
     say_duration,
     say_size4,
     say_tick,
@@ -68,11 +105,18 @@ from zootella.ergo import (
     sha256,
     span_decode,
     span_encode,
+    symmetric_make_key,
     tag,
+    take_numerals,
+    text_to_int,
     text_to_outline,
     text_to_tick,
     tick_to_iso,
     tick_to_text,
+    totp_enroll,
+    totp_generate,
+    totp_identifier,
+    totp_validate,
     trim,
 )
 
@@ -83,11 +127,17 @@ functions = {
     "checkInt0": check_int0,
     "isInt1": is_int1,
     "checkInt1": check_int1,
+    "intToText": int_to_text,
+    "textToInt": text_to_int,
     "isString": is_string,
     "checkString": check_string,
     "isText": is_text,
     "checkText": check_text,
     "trim": trim,
+    "isNumerals": is_numerals,
+    "checkNumerals": check_numerals,
+    "takeNumerals": take_numerals,
+    "isLuhn": is_luhn,
     # a named tuple crosses as an object, the way javascript's answer does
     "cut": lambda s, tag: cut(s, tag)._asdict(),
     "cutLast": lambda s, tag: cut_last(s, tag)._asdict(),
@@ -130,12 +180,19 @@ functions = {
     "sha256": sha256,
     "blake3": blake3,
     "hashText": hash_text,
+    "hashSize": HASH_SIZE,
+    "hashLength": HASH_LENGTH,
+    "isHash": is_hash,
+    "checkHash": check_hash,
     # the protocol's names for things that keep state, each answering in one call, so a vector pins them without the harness keeping an object between calls
     "Sha1": lambda pieces: _fed(SHA1(), pieces),
     "Sha256": lambda pieces: _fed(SHA256(), pieces),
     "Blake3": lambda pieces: _fed(BLAKE3(), pieces),
     "Data": lambda form, method, *args: _data_method(form, method, args),
     "Bin": lambda capacity, items, method: _bin_method(capacity, items, method),
+    "intToBase62": int_to_base62,
+    "base62ToInt": base62_to_int,
+    "mulberryData": mulberry_data,
     "hashProtocol.pieces.title": HASH_PROTOCOL.pieces.title,
     "hashProtocol.pieces.size": HASH_PROTOCOL.pieces.size,
     "hashProtocol.tips.title": HASH_PROTOCOL.tips.title,
@@ -170,7 +227,62 @@ functions = {
     "spanDecode": lambda data, offset: _span_answer(span_decode(data, offset)),
     "dataToQuoted": data_to_quoted,
     "quotedToData": quoted_to_data,
+    "randomBetween": random_between,
+    "prefixAlphabet": PREFIX_ALPHABET,
+    "otpPrefix": otp_prefix,
+    "otpGenerate": otp_generate,
+    "sameText": same_text,
+    # a check that answers nothing answers true here, so a vector can tell it passed
+    "checkSameText": lambda s1, s2: check_same_text(s1, s2) is None,
+    "passwordBits": password_bits,
+    "passwordHash": password_hash,
+    "symmetricMakeKey": symmetric_make_key,
+    "encryptData": encrypt_data,
+    "decryptData": decrypt_data,
+    "hmacSha1": hmac_sha1,
+    "hmacSha256": hmac_sha256,
+    "curveMakeSigningKeys": lambda: _curve_keys(curve_make_signing_keys()),
+    "curveMakeAgreementKeys": lambda: _curve_keys(curve_make_agreement_keys()),
+    "curveSign": curve_sign,
+    "curveVerify": curve_verify,
+    "curveDerive": curve_derive,
+    "totpConstants.secretSize": TotpConstants.SECRET_SIZE,
+    "totpConstants.algorithm": TotpConstants.ALGORITHM,
+    "totpConstants.codeLength": TotpConstants.CODE_LENGTH,
+    "totpConstants.period": TotpConstants.PERIOD,
+    "totpConstants.window": TotpConstants.WINDOW,
+    "isTotpSecret": is_totp_secret,
+    "checkTotpSecret": check_totp_secret,
+    "isTotpCode": is_totp_code,
+    "checkTotpCode": check_totp_code,
+    # null for the secret asks for a new random one
+    "totpEnroll": lambda brand, account, secret, label: totp_enroll(
+        brand, account, secret, label
+    )._asdict(),
+    "totpIdentifier": totp_identifier,
+    "totpValidate": totp_validate,
+    "totpGenerate": totp_generate,
+    "hashCashSolve": hash_cash_solve,
+    # hash cash settings are {pepper, size, difficulty, quantity, expiration}, or null for the defaults; mining has no use for the expiration
+    "hashCashMine": lambda now, settings=None: hash_cash_mine(
+        now, **{k: v for k, v in (settings or {}).items() if k != "expiration"}
+    )._asdict(),
+    "hashCashValidate": lambda ticket, now, spent, settings=None: _validated(
+        ticket, now, spent, settings or {}
+    ),
 }
+
+
+def _curve_keys(keys: CurveKeys) -> dict:
+    """A new pair of keys, as javascript's object spells it."""
+    return {"publicKey": keys.public_key, "privateKey": keys.private_key}
+
+
+def _validated(ticket: str, now: int, spent: list[str], settings: dict) -> dict:
+    """Validating takes the box of spent nonces as a list, and answers whether the ticket is valid along with the box afterwards, sorted, so a vector sees what validating left in it."""
+    box = set(spent)
+    valid = hash_cash_validate(ticket, now, box, **settings)
+    return {"valid": valid, "spent": sorted(box)}
 
 
 def _measured(m: HashMeasurement) -> dict:
@@ -221,25 +333,6 @@ def _fed_fuji(h: FujiHasher, pieces: list[Data]) -> dict:
         h.update(piece)
     hashes = h.digest()
     return {"tipHash": hashes.tip_hash, "pieceHash": hashes.piece_hash}
-
-
-def _mulberry_data(seed: int, length: int) -> Data:
-    """{"mulberry": seed, "length": n} is n bytes from the Mulberry32 generator at that seed, wrapping at 32 bits as every edition must, so a vector can name a realistic file of any size in a line, the way the original, the JavaScript ergo grew from, makes its test files; Mulberry32 is a well-known small PRNG by Tommy Ettinger from 2018."""
-    s = seed & 0xFFFFFFFF
-    a = bytearray(length)
-    v = 0
-    for i in range(length):
-        if i % 4 == 0:
-            # a new 32-bit value every 4 bytes; python's ints don't wrap, so mask to 32 bits after each step the way javascript's Math.imul and >>> do
-            s = (s + 0x6D2B79F5) & 0xFFFFFFFF
-            t = s
-            t = ((t ^ (t >> 15)) * (t | 1)) & 0xFFFFFFFF
-            t ^= (t + ((t ^ (t >> 7)) * (t | 61))) & 0xFFFFFFFF
-            v = (t ^ (t >> 14)) & 0xFFFFFFFF
-        a[i] = (
-            v >> ((i % 4) * 8)
-        ) & 0xFF  # the appropriate byte from it, low byte first
-    return Data(array=bytes(a))
 
 
 def _fed(h: SHA1 | SHA256 | BLAKE3, pieces: list[Data]) -> Data:
@@ -303,7 +396,8 @@ def _from_protocol(v: object) -> object:
         # ergo's own base16 reader, which takes exactly what its writer makes, lowercase and nothing else
         return Data(base16=v["base16"])
     if isinstance(v, dict) and "mulberry" in v:
-        return _mulberry_data(v["mulberry"], v["length"])
+        # {"mulberry": seed, "length": n} is n bytes from the Mulberry32 generator at that seed, random-looking but the same every time, so a vector can name a realistic file of any size in a line
+        return mulberry_data(v["mulberry"], v["length"])
     if isinstance(v, dict) and "contents" in v:
         # an outline is {name, value, contents}, its value as tagged bytes and its contents as outlines, in the order the outline holds them
         o = Outline(v["name"], _from_protocol(v["value"]))

@@ -4,22 +4,32 @@ package ergo
 import (
 	"bytes"
 	"cmp"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/hmac"
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha1"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base32"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"hash"
 	"io"
 	"math"
+	"math/big"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
@@ -69,6 +79,29 @@ func CheckInt1(i int64) int64 {
 		panic(fmt.Sprintf("not an integer one or more: %d", i))
 	}
 	return i
+}
+
+// IntToText writes an integer as text, and TextToInt reads it back, with a round trip check: an integer has exactly one text, the numerals a person would write, with a minus sign in front of a negative, so "5", "0", and "-12" read, and "05", "+5", " 5", "5.0", and "1e3" don't. It panics if i isn't an integer every edition holds, a bug in the caller; ask IsInt first about a number from outside.
+func IntToText(i int64) string {
+	return strconv.FormatInt(CheckInt(i), 10) // Convert.
+}
+
+// TextToInt reads text back to its integer, or returns an error because the text isn't exactly what IntToText writes.
+func TextToInt(s string) (int64, error) {
+	i, ok := readInt(s)
+	if !ok {
+		return 0, fmt.Errorf("ergo: not the text of an integer: %q", s)
+	}
+	return i, nil
+}
+
+// readInt is the integer text holds, or false.
+func readInt(s string) (int64, bool) {
+	i, err := strconv.ParseInt(s, 10, 64)                         // Convert, specify radix of base10.
+	if err != nil || !IsInt(i) || strconv.FormatInt(i, 10) != s { // Check round trip, which turns away everything ParseInt is lenient about.
+		return 0, false
+	}
+	return i, true
 }
 
 // A string is a type, and text is a string that holds something. IsString asks only about the type: is this a string at all, blank and whitespace included. In Rust and Go every string parameter already is one, so there it always answers true, and it's in all four editions to keep them alike. IsText asks about what's inside: a string that isn't blank, with no whitespace at the start or the end, so "a" and "a b" are text, while "", " ", " a ", and a line still carrying its newline aren't. Whitespace inside is part of the text, of any kind and amount. Text is a value that's already clean, one that trim would hand back unchanged, so code that holds text never has to wonder whether to trim it. A value where a space at either end is content, like a password, isn't text; ask IsString about it, and then whatever else matters.
@@ -141,6 +174,70 @@ func CheckText(s string) string {
 // Trim takes whitespace off both ends of s, by Unicode's list. Go's own strings.TrimSpace takes off exactly that list, so this is Go's own, under the name the four editions share.
 func Trim(s string) string {
 	return strings.TrimSpace(s)
+}
+
+// IsNumerals is true if s is not blank and only numerals 0-9, can start 0; IsNumeralsLength also requires a length. It never panics.
+func IsNumerals(s string) bool {
+	if !IsText(s) {
+		return false // Blank.
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false // Not all numerals.
+		}
+	}
+	return true
+}
+
+// IsNumeralsLength is true if s is only numerals 0-9, and exactly length of them. It never panics.
+func IsNumeralsLength(s string, length int) bool {
+	return IsNumerals(s) && len(s) == length // Required length wrong; every numeral is one byte.
+}
+
+// CheckNumerals is a guard: s must be one or many numerals. It panics because the caller handed it something else, which is a bug in the caller; ask IsNumerals first about a string from outside.
+func CheckNumerals(s string) string {
+	if !IsNumerals(s) {
+		panic(fmt.Sprintf("not numerals: %q", s))
+	}
+	return s
+}
+
+// CheckNumeralsLength is a guard: s must be numerals, of the required length. It panics because the caller handed it something else, which is a bug in the caller; ask IsNumeralsLength first about a string from outside.
+func CheckNumeralsLength(s string, length int) string {
+	if !IsNumeralsLength(s, length) {
+		panic(fmt.Sprintf("not %d numerals: %q", length, s))
+	}
+	return s
+}
+
+// TakeNumerals removes all characters but the numerals 0-9.
+func TakeNumerals(s string) string {
+	numerals := make([]byte, 0, len(s))
+	for i := range len(s) {
+		if '0' <= s[i] && s[i] <= '9' {
+			numerals = append(numerals, s[i])
+		}
+	}
+	return string(numerals)
+}
+
+// IsLuhn is true if the numerals in s pass the Luhn checksum, the one the last digit of a card number is chosen to satisfy. It never panics: text that isn't numerals doesn't pass.
+func IsLuhn(s string) bool {
+	if !IsNumerals(s) {
+		return false // Make sure s is one or more numerals.
+	}
+	sum := 0
+	for i := range len(s) { // From the end, so s like "12345" goes 5, 4, 3, 2, 1.
+		digit := int(s[len(s)-1-i] - '0')
+		if i%2 == 1 { // For the inner stripe color digits.
+			digit *= 2 // Double.
+			if digit > 9 {
+				digit -= 9 // If there are two digits like 12 sum them like 3.
+			}
+		}
+		sum += digit
+	}
+	return sum%10 == 0 // If ends with a 0 Hans Peter Luhn says looks good.
 }
 
 // Cut finds a tag in text and cuts the text around it: what's before, the tag itself, and what's after, along with whether it found the tag at all. CutLast does the same from the end, Cut2 finds two tags in order and the middle between them, and CutAfterLast is for text whose shape you already know, answering what comes after the last tag, and panicking when the tag isn't there.
@@ -554,13 +651,8 @@ func joinTick(p parts) (int64, bool) {
 
 // numerals is the number a text of numerals 0 through 9 names, or false if it's blank, has anything else in it, or is too long for an int
 func numerals(s string) (int, bool) {
-	if s == "" {
+	if !IsNumerals(s) {
 		return 0, false
-	}
-	for i := range len(s) {
-		if s[i] < '0' || s[i] > '9' {
-			return 0, false
-		}
 	}
 	n, err := strconv.Atoi(s)
 	return n, err == nil
@@ -1041,6 +1133,65 @@ func base62ToBytes(s string) ([]byte, error) {
 	return b.Array(), nil
 }
 
+// Ascii order, for integers, below.
+const alphabet62Int = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+// IntToBase62 expresses integers the user may see, like a tick count in the location bar, in base62. It panics if i isn't an integer zero or more, a bug in the caller; ask IsInt0 first about a number from outside.
+func IntToBase62(i int64) string {
+	CheckInt0(i)
+	if i == 0 {
+		return alphabet62Int[:1]
+	}
+	remaining := i
+	s := ""
+	for remaining > 0 { // Loop until there's no quantity remaining to encode.
+		s = string(alphabet62Int[remaining%62]) + s // Prefix s with the character the distance into alphabet of the base62 remainder.
+		remaining /= 62                             // Move 62x larger.
+	}
+	return s
+}
+
+// Base62ToInt reads an integer back from base62, or returns an error because the text isn't exactly what IntToBase62 writes.
+func Base62ToInt(s string) (int64, error) {
+	refused := fmt.Errorf("ergo: not an integer in base62: %q", s)
+	var i int64
+	for sIndex := range len(s) {
+		digit := strings.IndexByte(alphabet62Int, s[sIndex])
+		if digit < 0 || i > intCeiling/62 {
+			return 0, refused // A character outside the alphabet, or more of them than an integer holds, which would carry an int64 past its own end.
+		}
+		i = i*62 + int64(digit)
+	}
+	if s == "" || !IsInt0(i) || IntToBase62(i) != s {
+		return 0, refused // Perform round-trip check.
+	}
+	return i, nil
+}
+
+// MulberryData, given an integer seed like 12345 and a byte size, makes random-looking but deterministic and repeatable data. The generator's state is 32 bits, so a seed is too. It panics if size is negative, a bug in the caller.
+func MulberryData(seed uint32, size int) Data {
+	if size < 0 {
+		panic(fmt.Sprintf("not a count: %d", size))
+	}
+	s := seed
+	rng := func() uint32 { // Mulberry32 is a well-known small PRNG by Tommy Ettinger from 2018.
+		s += 0x6d2b79f5
+		t := s
+		t = (t ^ t>>15) * (t | 1)
+		t ^= t + (t^t>>7)*(t|61)
+		return t ^ t>>14
+	}
+	a := make([]byte, size)
+	var v uint32
+	for i := range a {
+		if i%4 == 0 {
+			v = rng() // Generate a new 32-bit value every 4 bytes.
+		}
+		a[i] = byte(v >> ((i % 4) * 8)) // Extract the appropriate byte from the 32-bit value.
+	}
+	return Data{a}
+}
+
 // Bin is a set number of bytes, which you add a byte or a Data at a time until it's full. It's how to assemble bytes whose size you know before you start, and refusing to hold more than that catches a mistake in the prediction.
 type Bin struct {
 	b []byte
@@ -1117,6 +1268,28 @@ func Blake3(data Data) Data {
 // HashText is the SHA-256 hash of text, as base32, the shortcut for the common case: text to Data, hashed, and out in the form a database keeps hash values in. It panics like DataFromText if s isn't UTF-8.
 func HashText(s string) string {
 	return SHA256(DataFromText(s)).Base32()
+}
+
+// The size of a hash value, and its length as text.
+const (
+	HashSize   = 32 // The SHA-256 hash value is 32 bytes.
+	HashLength = 52 // Which is 52 characters in base 32 without padding.
+)
+
+// 52 base32 characters hold 260 bits and a hash is 256, so the last character's four spare bits must be zero, leaving it A or Q.
+var hashPattern = regexp.MustCompile(fmt.Sprintf(`^[A-Z2-7]{%d}[AQ]$`, HashLength-1))
+
+// IsHash is true if s is what a SHA-256 hash looks like in base32, a direct test with no decode. It never panics.
+func IsHash(s string) bool {
+	return hashPattern.MatchString(s)
+}
+
+// CheckHash is a guard: it passes a hash in base32 through, or panics because the caller handed it something that isn't one, which is a bug in the caller. Ask IsHash first about a string from outside.
+func CheckHash(s string) string {
+	if !IsHash(s) {
+		panic(fmt.Sprintf("not a hash: %q", s))
+	}
+	return s
 }
 
 // Hasher takes bytes a piece at a time: Update with each piece in order, each a Data, then Digest for the hash of all of them as a Data. Digest doesn't finish it: update more and Digest again for the hash of everything so far. It's also an io.Writer, which takes the raw bytes of each write, so io.Copy can feed one from a file and io.MultiWriter can feed several from a single read.
@@ -2228,4 +2401,763 @@ func base16Digit(c byte) (byte, bool) {
 		return c - 'a' + 10, true
 	}
 	return 0, false
+}
+
+// random
+
+// RandomBetween returns a random integer between and including the given minimum and maximum.
+// Pass 0 and 1 to flip a coin, 1 and 6 to roll a dice, and so on.
+// The bits come from the platform's cryptographic source, and every answer in the range is equally likely.
+// It panics if either isn't an integer every edition holds, or the maximum is below the minimum, or the range is too wide to count exactly, a bug in the caller; IsInt1(maximum - minimum + 1) asks first.
+func RandomBetween(minimum, maximum int64) int64 {
+	CheckInt(minimum)
+	CheckInt(maximum)
+	answers := maximum - minimum + 1 // How many different answers there are.
+	if !IsInt1(answers) {
+		panic(fmt.Sprintf("not a range: %d to %d", minimum, maximum)) // A maximum below the minimum, or a range too wide to count exactly.
+	}
+	r, _ := rand.Int(rand.Reader, big.NewInt(answers)) // Go's own draw from zero up to the count of answers, which draws again rather than keep one that would favor the low ones; since go 1.24, crypto/rand's Reader never fails.
+	return minimum + r.Int64()                         // Shift the draw into the range.
+}
+
+// code
+
+// PrefixAlphabet is 21 letters that don't look like numbers, omitting gG~9, iI~1, lL~1, oO~0, sS~5.
+const PrefixAlphabet = "ABCDEFHJKMNPQRTUVWXYZ"
+
+// prefix1 is a single letter from alphabet.
+func prefix1(data Data, alphabet string) string {
+	letters := []rune(alphabet) // A letter is a character, whatever its size in bytes.
+	u := binary.BigEndian.Uint32(data.Array())
+	return string(letters[u%uint32(len(letters))]) // 2^32 mod 21 = 4, so 4 of 21 letters are ~0.0000005% more likely (for PrefixAlphabet).
+}
+
+// prefix2 is one letter and one digit like "a2", 260 unique values, 50% collision after ~19 hashes.
+func prefix2(data Data) string {
+	a := data.Array()
+	letter := string(rune('a' + binary.BigEndian.Uint32(a)%26))         // Bytes 0-3 for letter, 2^32 mod 26 = 22, ~0.0000006% bias.
+	digits := fmt.Sprintf("%04d", binary.BigEndian.Uint32(a[4:])%10000) // Bytes 4-7 for digits, 2^32 mod 10000 = 7296, ~0.0002% bias.
+	return letter + digits[:1]
+}
+
+// OTPPrefix chooses a letter from the given alphabet that is a result of the hash of s. It panics unless both s and alphabet are text, a bug in the caller; ask IsText first about a string from outside.
+func OTPPrefix(s, alphabet string) string {
+	CheckText(s)
+	CheckText(alphabet)
+	return prefix1(SHA256(DataFromText(s)), alphabet)
+}
+
+// OTPGenerate generates a random numeric code avoiding starting 0 and any three in a row. It panics unless strength is one or more, a bug in the caller.
+func OTPGenerate(strength int) string {
+	CheckInt1(int64(strength)) // Provide strength as the desired length, like 4 "1234" or 6 "123456".
+	bytes := RandomData(4 * strength).Array()
+	random := make([]uint32, strength) // We'll modulo each random 32bit/4byte/0-4.2billion value unsigned integer into a single digit 0-9.
+	for i := range random {
+		random[i] = binary.BigEndian.Uint32(bytes[4*i:])
+	}
+	return otpPick(strength, random)
+}
+
+// otpPick is the picking itself, a function of its inputs: the same random numbers always make the same code.
+func otpPick(strength int, random []uint32) string {
+	const ten = "0123456789"
+	i := 0
+	pick := func(avoid int) byte { // Pick a random number 0-9, avoiding what's given, or -1 to play the whole table.
+		digits := ten
+		if avoid >= 0 {
+			digits = ten[:avoid] + ten[avoid+1:]
+		}
+		digit := digits[random[i]%uint32(len(digits))]
+		i++
+		return digit
+	}
+	code := []byte{pick(0)}         // For the first digit, we exclude 0; pick will use random's first uint32 to choose random 1-9.
+	for n := 1; n < strength; n++ { // Loop adding remaining digits.
+		avoid := -1
+		if n >= 2 && code[n-1] == code[n-2] {
+			avoid = int(code[n-1] - '0') // If code ends double, avoid that digit.
+		}
+		code = append(code, pick(avoid))
+	}
+	return string(code)
+}
+
+// time attack
+
+// SameText compares two secrets in time that doesn't depend on where they differ; true if they're the same. It panics if either is blank, a bug in the caller, which Trim asks about first, or isn't UTF-8, like DataFromText.
+func SameText(s1, s2 string) bool {
+	// Not CheckText, because these can be secrets, where a space at either end is content.
+	if Trim(s1) == "" || Trim(s2) == "" {
+		panic("blank") // Return false on different, but *panic* on a blank, so two missing values never match.
+	}
+	if !utf8.ValidString(s1) || !utf8.ValidString(s2) {
+		panic("not text") // Ask here, as DataFromText would say the secret in its panic.
+	}
+
+	d1 := DataFromText(s1)
+	d2 := DataFromText(s2) // Normalize canonical in case the user entered the same characters with different encoding.
+
+	b1 := fmt.Sprintf("%d:%s", d1.Size(), d1.Base16())
+	b2 := fmt.Sprintf("%d:%s", d2.Size(), d2.Base16()) // Express bytes in base16 after a length prefix.
+
+	longest := max(len(b1), len(b2))
+	stretch := longest + int(RandomBetween(1, int64(longest))) // Choose a random length longer than both.
+
+	c1 := b1 + strings.Repeat(" ", stretch-len(b1))
+	c2 := b2 + strings.Repeat(" ", stretch-len(b2)) // Pad both to the same random longer length.
+
+	a1 := DataFromText(c1).Array()
+	a2 := DataFromText(c2).Array() // Convert each string like "2:4849  " (from "HI") to a slice of bytes.
+
+	return subtle.ConstantTimeCompare(a1, a2) == 1 // Run Go's own constant-time comparison down the two arrays, bitwise XOR and OR that avoid branching, and report true if it found zero differences.
+}
+
+// CheckSameText is a guard: it panics unless the two secrets are the same, without saying either in the panic.
+func CheckSameText(s1, s2 string) {
+	if !SameText(s1, s2) {
+		panic("not the same")
+	}
+}
+
+// password
+
+const passwordPoolLower = 26    // How many characters a password could be drawing from if it has any lowercase letter.
+const passwordPoolUpper = 26    // Any uppercase letter.
+const passwordPoolNumerals = 10 // Any numeral.
+const passwordPoolOther = 12    // Anything else; we assume a dozen different likely "special characters" like ~!@#$...
+
+// PasswordBits is roughly how many bits of strength a password has, from the variety of its characters and its length; the caller decides how many is enough.
+func PasswordBits(s string) int {
+	lower, upper, numerals, other := 0, 0, 0, 0
+	for i := range len(s) { // A byte at a time, where every byte of a character past ascii is something else.
+		switch c := s[i]; {
+		case 'a' <= c && c <= 'z':
+			lower = passwordPoolLower
+		case 'A' <= c && c <= 'Z':
+			upper = passwordPoolUpper
+		case '0' <= c && c <= '9':
+			numerals = passwordPoolNumerals
+		default:
+			other = passwordPoolOther
+		}
+	}
+	pool := max(lower+upper+numerals+other, 1) // Add up the pools this password draws from.
+	length := 0
+	for _, r := range s {
+		length += utf16.RuneLen(r)
+	}
+	return int(math.Floor(float64(length) * math.Log2(float64(pool)))) // Each character could be any in the pool; total possibilities is pool^length; log2 of that gives bits, rounded down to a whole number. Length is in UTF-16 code units in every edition, so a character outside the basic plane counts as two.
+}
+
+const passwordSaltSize = 16 // PBKDF2 uses 16 bytes of salt.
+const passwordHashSize = 32 // And produces 32 byte values (same as HashSize).
+
+// PasswordHash hashes a password for keeping, with PBKDF2 over SHA-256 for the given number of iterations and 16 bytes of salt; it answers a Data of 32 bytes. It panics if the password is blank, which Trim asks about first, or isn't UTF-8, or iterations isn't one or more, or the salt isn't 16 bytes, each a bug in the caller.
+func PasswordHash(passwordText string, iterations int, saltData Data) Data {
+	// Not CheckText, because a space at the start or end of a password is part of the password.
+	if Trim(passwordText) == "" {
+		panic("blank password") // So refuse only a password with nothing in it, and keep it out of the panic.
+	}
+	if !utf8.ValidString(passwordText) {
+		panic("not text") // Ask here, as DataFromText would say the password in its panic.
+	}
+	CheckInt1(int64(iterations))
+	if iterations > math.MaxUint32 {
+		panic(fmt.Sprintf("too many iterations: %d", iterations)) // PBKDF2 counts its iterations in 32 bits.
+	}
+	if saltData.Size() != passwordSaltSize {
+		panic(fmt.Sprintf("salt of %d bytes", saltData.Size()))
+	}
+	// (1) Data uses normalization Form C, canonical composition so if a returning user enters the same characters with a different composition, the bytes in d1 will still match.
+	// (2) SHA256 the cleartext password bytes once so the message data we give to PBKDF2 is always the same length; both good form and necessary for a speed measurement made on one password to apply to another.
+	// (3) And then, run d2 through all the PBKDF2 iterations.
+	d1 := DataFromText(passwordText)
+	d2 := SHA256(d1)
+	d3 := passwordDerive(iterations, saltData, d2)
+	return d3 // The hash as a Data, for the caller to write in whatever encoding it keeps hashes in.
+}
+
+// passwordDerive is a helper function which does PBKDF2.
+func passwordDerive(iterations int, saltData, messageData Data) Data {
+	// Go's PBKDF2 takes the key material as a string, and derives the bits with the given salt and number of iterations in one call.
+	derived, err := pbkdf2.Key( // The Password Based Key Derivation Function 2, from the fine folks at RSA Laboratories.
+		sha256.New,
+		string(messageData.Array()),
+		saltData.Array(),
+		iterations,
+		passwordHashSize, // 256 bits.
+	)
+	if err != nil {
+		panic(err) // It refuses only sizes we never give it, so this would be a bug here.
+	}
+	return Data{derived}
+}
+
+// symmetric
+
+const symmetricStrength = 256  // 256-bit AES, only slightly slower than 128, and the strongest ever.
+const symmetricVectorSize = 12 // 12 byte initialization vector for AES-GCM, random for each encryption and kept plain with the ciphertext.
+
+// SymmetricMakeKey makes a new key for EncryptData and DecryptData, 32 random bytes in a Data.
+func SymmetricMakeKey() Data {
+	return RandomData(symmetricStrength / 8) // Do this once per application instance launch. The length is 64 base16 characters.
+}
+
+// EncryptData encrypts a Data with a key, AES-256-GCM; the answer is a fresh 12 byte initialization vector and then the cipher bytes, so it's different every time. It panics if the key isn't 32 bytes, a bug in the caller; its Size asks first.
+func EncryptData(keyData, plainData Data) Data {
+	key := symmetricImportKey(keyData)
+	cipherData := symmetricEncrypt(key, plainData)
+	return cipherData
+}
+
+// DecryptData decrypts what EncryptData made, with the same key; it returns an error if the key is wrong or a byte has changed. It panics if the key isn't 32 bytes, a bug in the caller; its Size asks first.
+func DecryptData(keyData, cipherData Data) (Data, error) {
+	key := symmetricImportKey(keyData)
+	plainData, err := symmetricDecrypt(key, cipherData)
+	return plainData, err
+}
+
+// symmetricImportKey hands a key's bytes to the platform. Do this once per script run, not every time a function that needs it is called!
+func symmetricImportKey(keyData Data) cipher.AEAD {
+	if 8*keyData.Size() != symmetricStrength {
+		panic(fmt.Sprintf("key of %d bytes", keyData.Size())) // And nothing of the key in the panic.
+	}
+	block, err := aes.NewCipher(keyData.Array())
+	if err != nil {
+		panic(err) // It refuses only a key of the wrong size, which we just ruled out, so this would be a bug here.
+	}
+	key, err := cipher.NewGCM(block) // Which works with a vector of 12 bytes, and ends the cipher bytes with a tag of 16.
+	if err != nil {
+		panic(err) // And this refuses only a cipher that isn't AES.
+	}
+	return key
+}
+
+// symmetricEncrypt encrypts with a fresh vector, and answers the vector and then the cipher bytes.
+func symmetricEncrypt(key cipher.AEAD, plainData Data) Data {
+	vector := RandomData(symmetricVectorSize) // Every encrypt operation has its own initialization vector of 12 secure random bytes.
+	plain := plainData.Array()
+	cipherData := Data{key.Seal(nil, vector.Array(), plain, nil)}
+	storeBin := NewBin(vector.Size() + cipherData.Size())
+	storeBin.Add(vector) // It's ok to keep the initialization vector with the cipher bytes, pack them together for storage.
+	storeBin.Add(cipherData)
+	return storeBin.Data()
+}
+
+// symmetricDecrypt takes stored data that is initialization vector followed by cipher bytes.
+func symmetricDecrypt(key cipher.AEAD, storeData Data) (Data, error) {
+	if storeData.Size() < symmetricVectorSize {
+		return Data{}, fmt.Errorf("ergo: not encrypted data: %d bytes", storeData.Size()) // Too short to start with a vector.
+	}
+	vector := storeData.ClipView(0, symmetricVectorSize) // Unpack.
+	cipherData := storeData.ClipView(symmetricVectorSize, storeData.Size())
+	plain, err := key.Open(nil, vector.Array(), cipherData.Array(), nil)
+	if err != nil {
+		return Data{}, fmt.Errorf("ergo: not encrypted data for this key: %w", err)
+	}
+	return Data{plain}, nil
+}
+
+// hmac
+
+// HMACSHA1 signs a message with a shared secret, HMAC over SHA-1, answering a Data of 20 bytes; for matching what already uses it, like TOTP. It panics if the secret is no bytes at all, a bug in the caller; its Size asks first.
+func HMACSHA1(secretData, messageData Data) Data {
+	return hmacSign(sha1.New, secretData, messageData)
+}
+
+// HMACSHA256 signs a message with a shared secret, HMAC over SHA-256, answering a Data of 32 bytes. It panics if the secret is no bytes at all, a bug in the caller; its Size asks first.
+func HMACSHA256(secretData, messageData Data) Data {
+	return hmacSign(sha256.New, secretData, messageData)
+}
+
+// hmacSign signs with the given hash. Given shared secret key should be 32 bytes of random data.
+func hmacSign(hashAlgorithm func() hash.Hash, secretData, messageData Data) Data {
+	if secretData.Size() == 0 {
+		panic("blank secret") // JavaScript's platform refuses a key of no bytes, so every edition does.
+	}
+	key := hmac.New(hashAlgorithm, secretData.Array()) // The keyed-Hash Message Authentication Code, by Mihir Bellare, Ran Canetti, and Hugo Krawczyk in their 1997 RFC 2104.
+	key.Write(messageData.Array())                     // A hash.Hash never returns an error from Write.
+	b := key.Sum(nil)
+	// .------------------------.
+	// |\\////////       90 min |
+	// | \/  __  ______  __     |
+	// |    /  \|\.....|/  \    |
+	// |    \__/|/_____|\__/    |
+	// | B         HMAC Secured |
+	// |    ________________    |
+	// |___/_._o________o_._\___| wtx
+	return Data{b}
+}
+
+// curve
+
+// The curve suite: ECDSA (Elliptic Curve Digital Signature Algorithm) signing + ECDH (Elliptic Curve Diffie-Hellman, after Whitfield Diffie and Martin Hellman's 1976 key exchange) key agreement, both on the NIST P-256 curve, all on Go's crypto/ecdsa and crypto/ecdh.
+//
+// Five exported functions, all taking and returning Data objects:
+// CurveMakeSigningKeys()                     generate an ECDSA P-256 keypair for signing, returns CurveKeys{PublicKey, PrivateKey}
+// CurveSign(key, message)                    sign a message with a private key, returns signature Data
+// CurveVerify(key, signature, message)       verify a signature with a public key, returns boolean
+// CurveMakeAgreementKeys()                   generate an ECDH P-256 keypair for key agreement, returns CurveKeys{PublicKey, PrivateKey}
+// CurveDerive(myPrivateKey, theirPublicKey)  derive a shared 32 byte secret from two parties' keys
+//
+// A key is plain bytes in a Data, the numbers themselves, so it means the same thing in any language. A P-256 key is made of 32 byte numbers. A public key is a point on the curve, written the standard way in 65 bytes: the byte 4, which says both coordinates follow in full, then x, then y. A signature is 64 bytes, the two numbers r and s. A message to sign is a Data too, so the caller decides how its text becomes bytes. A private key is 97 bytes: its own public key, then its secret number, so the first 65 bytes of a private key are the public key that goes with it.
+//
+// ECDSA and ECDH both use the P-256 curve (~128 bits of security) and SHA-256, and compose with the AES-256-GCM symmetric encryption above (EncryptData/DecryptData) for the sign-then-encrypt pattern.
+//
+// A key that isn't one comes back as an error, whatever is wrong with it, its size, its first byte, a point that isn't on the curve, or a secret number that doesn't produce the point beside it, since a key arrives from outside and only reading it tells.
+
+const curveNumberSize = 32                                 // Each number in a P-256 key or signature is 32 bytes, the 256 bits the curve is named for.
+const curvePointFull = 4                                   // The byte that starts a public key, saying the point's x and y both follow in full.
+const curvePublicSize = 1 + 2*curveNumberSize              // 65 bytes: a public key is that starting byte, then x, then y.
+const curvePrivateSize = curvePublicSize + curveNumberSize // 97 bytes: a private key is its own public key, then its secret number.
+const curveSignatureSize = 2 * curveNumberSize             // 64 bytes: a signature is two numbers, r and then s.
+
+// CurveKeys is a pair of keys, each as bytes in a Data.
+type CurveKeys struct {
+	PublicKey  Data // 65 bytes: the byte 4, then x, then y
+	PrivateKey Data // 97 bytes: the public key, then the secret number
+}
+
+// CurveMakeSigningKeys makes a new ECDSA P-256 pair for signing.
+func CurveMakeSigningKeys() CurveKeys {
+	return curveMakeKeys()
+}
+
+// CurveMakeAgreementKeys makes a new ECDH P-256 pair for key agreement.
+func CurveMakeAgreementKeys() CurveKeys {
+	return curveMakeKeys()
+}
+
+// CurveSign signs a message with a private key, returns signature Data, or an error because the key isn't a private key.
+func CurveSign(key, messageData Data) (Data, error) {
+	privateKey, err := curveImportPrivate(key)
+	if err != nil {
+		return Data{}, err
+	}
+	r, s, err := ecdsa.Sign(rand.Reader, privateKey, SHA256(messageData).Array())
+	if err != nil {
+		return Data{}, fmt.Errorf("ergo: signing: %w", err)
+	}
+	signature := make([]byte, curveSignatureSize)
+	r.FillBytes(signature[:curveNumberSize]) // Each number big-endian in its 32 bytes, r and then s.
+	s.FillBytes(signature[curveNumberSize:])
+	return Data{signature}, nil
+}
+
+// CurveVerify verifies a signature with a public key, returns boolean, or an error because the key isn't a public key. A signature that's the wrong size, or holds a number out of range, is false, not an error.
+func CurveVerify(key, signatureData, messageData Data) (bool, error) {
+	publicKey, err := curveImportPublic(key)
+	if err != nil {
+		return false, err
+	}
+	signature := signatureData.Array()
+	if len(signature) != curveSignatureSize {
+		return false, nil // Not the two numbers a signature is, so not a signature of anything.
+	}
+	r := new(big.Int).SetBytes(signature[:curveNumberSize])
+	s := new(big.Int).SetBytes(signature[curveNumberSize:])
+	return ecdsa.Verify(publicKey, SHA256(messageData).Array(), r, s), nil
+}
+
+// CurveDerive derives a shared 32 byte secret from my private key and their public key, or returns an error because one of them isn't a key.
+func CurveDerive(myPrivateKey, theirPublicKey Data) (Data, error) {
+	myPrivate, err := curveImportPrivate(myPrivateKey)
+	if err != nil {
+		return Data{}, err
+	}
+	theirPublic, err := curveImportPublic(theirPublicKey)
+	if err != nil {
+		return Data{}, err
+	}
+	mine, err := myPrivate.ECDH() // The same keys, as Go's key agreement takes them.
+	if err != nil {
+		return Data{}, fmt.Errorf("ergo: not a private key")
+	}
+	theirs, err := theirPublic.ECDH()
+	if err != nil {
+		return Data{}, fmt.Errorf("ergo: not a public key: %s", theirPublicKey.Base16())
+	}
+	bits, err := mine.ECDH(theirs) // The x of the point both sides arrive at, all 256 bits of it.
+	if err != nil {
+		return Data{}, fmt.Errorf("ergo: deriving: %w", err)
+	}
+	return SHA256(Data{bits}), nil // Hash the raw x-coordinate to remove bias and produce a uniform key.
+}
+
+// curveMakeKeys makes a new pair of keys, returns CurveKeys{PublicKey, PrivateKey}, each as bytes in a Data.
+func curveMakeKeys() CurveKeys {
+	keys, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(err) // It refuses only a curve it doesn't know, so this would be a bug here.
+	}
+	public, err := keys.PublicKey.Bytes() // The platform's raw form of a public key is exactly our 65 bytes.
+	if err != nil {
+		panic(err)
+	}
+	secret, err := keys.Bytes() // And its raw form of a private key is the secret number alone, in 32 bytes.
+	if err != nil {
+		panic(err)
+	}
+	publicKey := Data{public}
+	b := NewBin(curvePrivateSize)
+	b.Add(publicKey)
+	b.Add(Data{secret}) // The public key, then the secret number.
+	return CurveKeys{PublicKey: publicKey, PrivateKey: b.Data()}
+}
+
+// curveImportPublic hands a public key's bytes to the platform.
+func curveImportPublic(key Data) (*ecdsa.PublicKey, error) {
+	refused := fmt.Errorf("ergo: not a public key: %s", key.Base16())
+	if key.Size() != curvePublicSize || key.Get(0) != curvePointFull {
+		return nil, refused // The one form we take: the right size, starting with the byte 4.
+	}
+	publicKey, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), key.Array()) // The platform refuses a point that isn't on the curve.
+	if err != nil {
+		return nil, refused
+	}
+	return publicKey, nil
+}
+
+// curveImportPrivate hands a private key's bytes to the platform, which takes just the secret number.
+func curveImportPrivate(key Data) (*ecdsa.PrivateKey, error) {
+	refused := fmt.Errorf("ergo: not a private key") // Nothing of the key in the error.
+	if key.Size() != curvePrivateSize || key.Get(0) != curvePointFull {
+		return nil, refused // The right size, starting with a public key.
+	}
+	secret := key.ClipView(curvePublicSize, curvePrivateSize)                    // The secret number, after the public key.
+	privateKey, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), secret.Array()) // The platform refuses a secret number of zero, or one past the end of the curve.
+	if err != nil {
+		return nil, refused
+	}
+	public, err := privateKey.PublicKey.Bytes()
+	if err != nil || !bytes.Equal(public, key.ClipView(0, curvePublicSize).Array()) {
+		return nil, refused // And we refuse a secret number that doesn't produce the point beside it.
+	}
+	return privateKey, nil
+}
+
+// rfc6238 totp
+
+// RFC 6238 defines TOTP for short-lived one-time passwords using synchronized device clocks, enabling two-factor authentication using authenticator apps that operate offline, aren't tied to a provider or centralized account system, and offer secure, portable verification. It's fantastic in that it is not tied to an Internet connection, a service provider, or even a software vendor.
+// It's strong yet usable security provided by pure cryptography, at its best.
+//
+// But there's an app for that: npm otpauth is popular and works in a web worker, but brings its own javascript implementation of cryptographic primitives, so instead Claude and me coded the specification on top of the native subtle library in 57 lines of code, and here it stands on Go's standard library the same way, below 🍅
+//
+// Also, about backup codes: Many TOTP implementations at the user level include setting backup codes, but they're not part of the standard, and we're going to use other credentials as multiple factors for account recovery instead.
+
+// About the totp standard and our typical use of it.
+const (
+	TOTPSecretSize = 20     // 20 bytes = 160 bits is standard and secure; longer would make the QR code denser.
+	TOTPAlgorithm  = "SHA1" // SHA1-HMAC is what authenticator apps expect.
+	TOTPCodeLength = 6      // 6 digit codes, what users are used to.
+	TOTPPeriod     = 30     // 30 second refresh, also what users are used to.
+	TOTPWindow     = 1      // Permit codes from the previous and next 1 time periods to work with clock synchronization and user delay.
+)
+
+// 20 bytes are 160 bits, exactly 32 characters of 5 bits each, with none to spare.
+var totpSecretPattern = regexp.MustCompile(`^[A-Z2-7]{32}$`)
+
+// Make sure codes and secret from the page are present and look ok with these helper functions.
+
+// IsTOTPSecret is true if s is a totp secret, 20 bytes encoded in base 32 like "X7C25WC6CUCF77BO7BOCVUHAZ553UKYA"; it never panics.
+func IsTOTPSecret(s string) bool {
+	return totpSecretPattern.MatchString(s)
+}
+
+// CheckTOTPSecret is a guard: it passes a totp secret in base32 through, or panics, a bug in the caller. Ask IsTOTPSecret first about a string from outside.
+func CheckTOTPSecret(s string) string {
+	if !IsTOTPSecret(s) {
+		panic("not a totp secret") // And nothing of the secret in the panic.
+	}
+	return s
+}
+
+// IsTOTPCode is true if code is a string of 6 numerals that can start 0 like "012345"; it never panics.
+func IsTOTPCode(code string) bool {
+	return IsNumeralsLength(code, TOTPCodeLength)
+}
+
+// CheckTOTPCode is a guard: it passes a totp code through, or panics, a bug in the caller. Ask IsTOTPCode first about a string from outside.
+func CheckTOTPCode(code string) string {
+	if !IsTOTPCode(code) {
+		panic(fmt.Sprintf("not a totp code: %q", code))
+	}
+	return code
+}
+
+// TOTPEnrollment is what TOTPEnroll answers: what the page needs to show the user to set up their authenticator app.
+type TOTPEnrollment struct {
+	Secret     string // the secret in base32, to keep
+	Identifier string // like "g3", to identify, but not help reveal, the secret
+	Title      string // how the authenticator app will show this listing, like "ExampleSite: Alice"
+	URI        string // the otpauth address for the qr code
+}
+
+// TOTPEnroll makes the qr code for the user to scan to set up their authenticator app, with a new random secret; TOTPEnrollSecret takes one.
+// Call with label true to get the helpful "... [a5]".
+// It panics unless brand and account are text, a bug in the caller; ask IsText first about a string from outside.
+func TOTPEnroll(brand, account string, label bool) TOTPEnrollment {
+	return TOTPEnrollSecret(brand, account, RandomData(TOTPSecretSize), label) // Generate a new secret.
+}
+
+// TOTPEnrollSecret is TOTPEnroll with a secret you already have, given one from step 1 or for testing. It panics like TOTPEnroll, and if the secret isn't 20 bytes; its Size asks first.
+func TOTPEnrollSecret(brand, account string, secret Data, label bool) TOTPEnrollment {
+	CheckText(brand)
+	CheckText(account)
+
+	if secret.Size() != TOTPSecretSize {
+		panic("not a totp secret")
+	}
+	identifier := TOTPIdentifier(secret)
+	if label {
+		account += " [" + identifier + "]" // Like "a2" to identify, but not help reveal, the secret.
+	}
+
+	path := percentEncode(brand+":"+account, uriComponentPlain, false) // Uri must contain path, should be site:user (colon without space).
+	parameters := [][2]string{
+		{"secret", secret.Base32()},
+		{"algorithm", TOTPAlgorithm},
+		{"digits", strconv.Itoa(TOTPCodeLength)},
+		{"period", strconv.Itoa(TOTPPeriod)},
+		{"issuer", brand}, // Site brand name like "example.com" should be in path before colon above, and also here in params.
+	}
+	pairs := make([]string, len(parameters))
+	for i, p := range parameters {
+		pairs[i] = percentEncode(p[0], searchParameterPlain, true) + "=" + percentEncode(p[1], searchParameterPlain, true)
+	}
+	return TOTPEnrollment{
+		Secret:     secret.Base32(),
+		Identifier: identifier,
+		Title:      brand + ": " + account, // Compose text to match how the authenticator app will show this listing (colon with space).
+		URI:        "otpauth://totp/" + path + "?" + strings.Join(pairs, "&"),
+	}
+}
+
+// The two ways an address escapes text, as the page's own encodeURIComponent and URLSearchParams do, so every edition writes the same address: each leaves letters, numerals, and its own few marks plain, and writes every other byte of the text's UTF-8 as a percent sign and two uppercase base16 digits. Go's url.PathEscape and url.QueryEscape each leave a different set plain.
+const (
+	alphanumerals        = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	uriComponentPlain    = alphanumerals + "-_.!~*'()" // What encodeURIComponent leaves, for the path.
+	searchParameterPlain = alphanumerals + "*-._"      // What URLSearchParams leaves, for a parameter, where it also writes a space as a plus sign.
+)
+
+// percentEncode escapes every byte of s that isn't in plain, and writes a space as a plus sign when plus is true
+func percentEncode(s, plain string, plus bool) string {
+	var b strings.Builder
+	for i := range len(s) {
+		switch c := s[i]; {
+		case strings.IndexByte(plain, c) >= 0:
+			b.WriteByte(c)
+		case plus && c == ' ':
+			b.WriteByte('+')
+		default:
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
+}
+
+// TOTPIdentifier computes the given totp secret's hash identifier like "g3" to show the user text like "... [g3]" to make it easier to find in the authenticator app.
+func TOTPIdentifier(secret Data) string {
+	return prefix2(SHA256(DataFromText(secret.Base32())))
+}
+
+// TOTPValidate determines if a code is valid for a secret at the time now, a tick from a trusted clock. It panics if now isn't a tick, or the secret is no bytes at all, a bug in the caller.
+func TOTPValidate(secret Data, code string, now int64) bool {
+	CheckTick(now)
+	if !IsTOTPCode(code) {
+		return false // A code that isn't six numerals in a string is just wrong.
+	}
+	for i := int64(-TOTPWindow); i <= TOTPWindow; i++ { // Our window is 1, so we'll loop 3 times.
+		t := now + i*TOTPPeriod*Second
+		if t < 0 {
+			continue // In the first seconds of 1970 there's no period before this one.
+		}
+		correct := TOTPGenerate(secret, t)
+		if code == correct {
+			return true
+		}
+	}
+	return false // No match found.
+}
+
+const totpCounterSize = 8 // The standard hashes the count of periods as an 8 byte number.
+
+// TOTPGenerate generates the same code the authenticator app does. It panics if now isn't a tick, or the secret is no bytes at all, a bug in the caller.
+func TOTPGenerate(secret Data, now int64) string {
+	// Counter: given a number of milliseconds since the start of 1970, generate the 8 bytes to hash.
+	period := CheckTick(now) / (TOTPPeriod * Second)
+	counter := make([]byte, totpCounterSize)
+	binary.BigEndian.PutUint64(counter, uint64(period)) // All 8 bytes at once, big-endian; the high 4 stay zero until the year 6053.
+	array := HMACSHA1(secret, Data{counter}).Array()
+
+	// Truncate: turn the hmac signature into the short code of numerals.
+	offset := array[len(array)-1] & 0x0f      // Use last byte's bottom 4 bits as offset.
+	code := (uint32(array[offset]&0x7f)<<24 | // Clear top bit of first byte, shift 24.
+		uint32(array[offset+1])<<16 | // Keep all bits, shift 16.
+		uint32(array[offset+2])<<8 | // Keep all bits, shift 8.
+		uint32(array[offset+3])) % // Keep all bits, no shift.
+		uint32(math.Pow10(TOTPCodeLength)) // Modulo by 10^codeLength to get final code.
+	return fmt.Sprintf("%0*d", TOTPCodeLength, code) // Convert to string with leading zeros.
+}
+
+// hashcash
+
+// Hash cash makes a page do some work before the server will listen to it. The page mines a ticket, which takes it seconds, and the server checks the ticket, which takes it a millisecond. A person filling out a form never notices the cost, and someone trying to submit that form a million times has to pay it a million times.
+//
+// The work is a puzzle: find a number that, written after some given text, makes the SHA-256 hash of the whole thing start with enough 0 bits. There is no way to find one except to try numbers, and each try wins with the same small chance, so asking for one more 0 bit doubles the work.
+//
+// A ticket here holds a bucket of puzzles rather than one. A single hard puzzle is a lottery: on average it takes a certain number of tries, but one page in twenty needs three times that many, and an unlucky one needs ten times. The same work split across many easier puzzles takes the same time on average and far steadier time in practice, since a slow puzzle and a quick one even out. Friendly Captcha's developer wrote up the reasoning at https://dev.to/gzuidhof/controlling-variance-and-progress-in-proof-of-work-algorithms-26ka and their product splits its work the same way.
+//
+// More puzzles make the time steadier but the ticket longer, and the gain runs out: the spread shrinks with the square root of how many puzzles there are. The defaults below are 20 puzzles of 14 bits each. On an Apple M2, which is about as fast as a recent phone, that takes four or five seconds most of the time, and nearly always between two and a half and six. Twenty fits in a handful, leaves each puzzle real work, about sixteen thousand tries, and takes away the page that waits half a minute.
+//
+// All the puzzles in a ticket share one header, the settings they were mined to, a random nonce the page makes up, and the time the page says it is. Each puzzle is that header, then the puzzle's number, then the solution, so a solution can't be moved to another place in the ticket or to another ticket. The ticket is the header and then every solution, all separated by periods.
+//
+// What this does not do is tell a person from a machine. Code written for the purpose hashes far faster than a page can. Hash cash puts a price on bulk abuse; it doesn't stop a determined attacker.
+
+// HashCashSettings are the requirements a server states for a ticket. The defaults are [DefaultHashCashSettings], and a server with requirements of its own copies them and changes what it needs, since a field set to zero is a setting of zero.
+type HashCashSettings struct {
+	Pepper     string // Prevent 🌈 table attacks.
+	Size       int    // Bytes of random nonce the page makes up, so no two tickets are alike.
+	Difficulty int    // Leading 0 bits the hash of each puzzle must start with; one more doubles the work.
+	Quantity   int    // Puzzles in a ticket; more makes the time to mine one steadier, and the ticket longer.
+	Expiration int64  // How far the time in a ticket may be from the server's clock, either way; room for the mining, a slow device, and a page clock that's off.
+}
+
+// DefaultHashCashSettings are the settings [HashCashMine] and [HashCashValidate] hold a ticket to: the pepper "Fuji", a nonce of 16 bytes, 20 puzzles of 14 bits each, and a minute either way.
+var DefaultHashCashSettings = HashCashSettings{Pepper: "Fuji", Size: 16, Difficulty: 14, Quantity: 20, Expiration: Minute}
+
+const hashCashHeaderParts = 5 // The pepper, nonce, time, difficulty, and quantity that start a ticket, before its solutions.
+
+// HashCashMined is what HashCashMine answers: the ticket, and how long it took to mine.
+type HashCashMined struct {
+	Ticket   string // like "Fuji.DxmepKZiqdtINERQvAHXrj.1763757228065.14.20.21671.503.9912" and seventeen more solutions
+	Duration int64  // milliseconds
+}
+
+// HashCashMine is where the page takes time to mine a valid ticket for the server, to the default requirements and with a recent timestamp now; a HashCashSettings' own HashCashMine mines to the server's stated requirements. It panics like HashCashSolve.
+func HashCashMine(now int64) HashCashMined {
+	return DefaultHashCashSettings.HashCashMine(now)
+}
+
+// HashCashMine is the package's HashCashMine with these s.
+func (s HashCashSettings) HashCashMine(now int64) HashCashMined {
+	nonce := RandomData(s.Size)                                             // Page quickly makes its own challenge...
+	began := time.Now()                                                     // Keep track of how long this takes us.
+	ticket := HashCashSolve(s.Pepper, nonce, now, s.Difficulty, s.Quantity) // ...but then has to do real work to solve it.
+	return HashCashMined{Ticket: ticket, Duration: time.Since(began).Milliseconds()}
+}
+
+// HashCashSolve is the work itself, a function of its inputs: the same nonce always mines the same ticket. It panics unless pepper is text without a period, now and quantity are one or more, and difficulty is zero or more, each a bug in the caller.
+func HashCashSolve(pepper string, nonce Data, now int64, difficulty, quantity int) string {
+	CheckText(pepper)
+	if strings.Contains(pepper, ".") {
+		panic(fmt.Sprintf("a pepper with a period: %s", pepper)) // A period would look like the end of the pepper.
+	}
+	CheckInt1(now)
+	CheckInt0(int64(difficulty))
+	CheckInt1(int64(quantity))
+	header := fmt.Sprintf("%s.%s.%d.%d.%d", pepper, nonce.Base62(), now, difficulty, quantity) // What every puzzle in this ticket shares.
+	ticket := header
+	for puzzle := range int64(quantity) {
+		solution := int64(0) // The first number that wins is the solution, so the ticket holds the smallest one for each puzzle.
+		for !hashCashWins(header, puzzle, solution, difficulty) {
+			solution++ // Try again.
+		}
+		ticket += "." + IntToText(solution)
+	}
+	return ticket // A ticket like "Fuji.DxmepKZiqdtINERQvAHXrj.1763757228065.14.20.21671.503.9912" and seventeen more solutions.
+}
+
+// hashCashWins asks, does this solution win this puzzle?
+func hashCashWins(header string, puzzle, solution int64, difficulty int) bool {
+	hashed := SHA256(DataFromText(fmt.Sprintf("%s.%d.%d", header, puzzle, solution))) // The puzzle's number rides in what we hash, so a solution only works in its own place.
+	return countLeadingZeros(hashed.Array()) >= difficulty                            // Sufficiently strong; some solutions will be stronger than required!
+}
+
+// HashCashValidate is where the server quickly validates a ticket against the default requirements; a HashCashSettings' own HashCashValidate validates against the same requirements the server stated.
+// spent is a set the caller keeps, where we look for, and leave, the nonce of each ticket we accept.
+// A ticket that's well formed and not good is false, and one that's malformed, a number or a nonce in it not what its writer writes, is an error. It panics unless now is one or more, the expiration is zero or more, and spent is a map to write in, each a bug in the caller.
+func HashCashValidate(ticket string, now int64, spent map[string]bool) (bool, error) {
+	return DefaultHashCashSettings.HashCashValidate(ticket, now, spent)
+}
+
+// HashCashValidate is the package's HashCashValidate with these s.
+func (s HashCashSettings) HashCashValidate(ticket string, now int64, spent map[string]bool) (bool, error) {
+	CheckInt1(now)
+	CheckInt0(s.Expiration) // Without these two, a missing time would compare as never expired.
+	if spent == nil {
+		panic("no map of spent nonces") // A nil map can be read but not written, and we write below.
+	}
+	malformed := func(err error) (bool, error) {
+		return false, fmt.Errorf("ergo: not a hash cash ticket: %w", err)
+	}
+	parts := strings.Split(ticket, ".")
+	if len(parts) != hashCashHeaderParts+s.Quantity {
+		return false, nil // The header, then one solution for each puzzle we asked for.
+	}
+	pepperText, nonceText, birthdayText, difficultyText, quantityText := parts[0], parts[1], parts[2], parts[3], parts[4]
+
+	// Pepper, difficulty, and quantity must be present and correct to our specification.
+	if pepperText != s.Pepper {
+		return false, nil
+	}
+	if difficulty, err := TextToInt(difficultyText); err != nil { // This does a round trip check.
+		return malformed(err)
+	} else if difficulty != int64(s.Difficulty) {
+		return false, nil
+	}
+	if quantity, err := TextToInt(quantityText); err != nil {
+		return malformed(err)
+	} else if quantity != int64(s.Quantity) {
+		return false, nil
+	}
+
+	// Nonce size must be to spec.
+	nonce, err := DataFromBase62(nonceText) // And valid base62, this does a round trip check.
+	if err != nil {
+		return malformed(err)
+	}
+	if nonce.Size() != s.Size {
+		return false, nil
+	}
+	if spent[nonceText] {
+		return false, nil // Ooh, a page tried to use the same ticket again!
+	}
+
+	// Ticket must not be expired.
+	birthday, err := TextToInt(birthdayText) // When the page says they made the ticket, page clock not trusted or synchronized!
+	if err != nil {
+		return malformed(err)
+	}
+	if birthday < now-s.Expiration || birthday > now+s.Expiration {
+		return false, nil // Now from trusted server clock.
+	}
+
+	// And every solution must be winning.
+	header := strings.Join(parts[:hashCashHeaderParts], ".")
+	for puzzle := range int64(s.Quantity) {
+		solution, err := TextToInt(parts[hashCashHeaderParts+puzzle])
+		if err != nil {
+			return malformed(err)
+		}
+		if !hashCashWins(header, puzzle, solution, s.Difficulty) {
+			return false, nil
+		}
+	}
+	spent[nonceText] = true // Put the used nonce in the box 🎟️ only now, so a page can't spam the box with tickets that aren't valid.
+	return true, nil
+}
+
+// countLeadingZeros counts how many 0 bits the given array starts with.
+func countLeadingZeros(array []byte) int {
+	zeros := 0
+	for i := range len(array) * 8 { // Loop for each bit.
+		byteIndex := i / 8 // Get byte and bit indices.
+		bit := 7 - i%8     // Within each byte, scan from most to least significant bit.
+		if array[byteIndex]&(1<<bit) != 0 {
+			return zeros // Found a 1; return our accumulated total.
+		}
+		zeros++ // Found a 0; count it and move forward.
+	}
+	return zeros // The array is all 0s, actually.
 }

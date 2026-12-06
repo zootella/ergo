@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 
 	ergo "github.com/zootella/ergo/go"
 )
@@ -30,6 +31,10 @@ func Call(name string, args []any) (result any, err error) {
 		return ergo.IsInt1(integer(args, 0)), nil
 	case "checkInt1":
 		return ergo.CheckInt1(integer(args, 0)), nil
+	case "intToText":
+		return ergo.IntToText(integer(args, 0)), nil
+	case "textToInt":
+		return ergo.TextToInt(text(args, 0))
 	case "isString":
 		return ergo.IsString(text(args, 0)), nil
 	case "checkString":
@@ -40,6 +45,20 @@ func Call(name string, args []any) (result any, err error) {
 		return ergo.CheckText(text(args, 0)), nil
 	case "trim":
 		return ergo.Trim(text(args, 0)), nil
+	case "isNumerals":
+		if len(args) > 1 && args[1] != nil { // javascript's optional length is this edition's second function
+			return ergo.IsNumeralsLength(text(args, 0), int(integer(args, 1))), nil
+		}
+		return ergo.IsNumerals(text(args, 0)), nil
+	case "checkNumerals":
+		if len(args) > 1 && args[1] != nil {
+			return ergo.CheckNumeralsLength(text(args, 0), int(integer(args, 1))), nil
+		}
+		return ergo.CheckNumerals(text(args, 0)), nil
+	case "takeNumerals":
+		return ergo.TakeNumerals(text(args, 0)), nil
+	case "isLuhn":
+		return ergo.IsLuhn(text(args, 0)), nil
 	case "cut":
 		return cutJSON(ergo.Cut(text(args, 0), text(args, 1))), nil
 	case "cutLast":
@@ -123,6 +142,14 @@ func Call(name string, args []any) (result any, err error) {
 		return base16(ergo.Blake3(bytes(args, 0))), nil
 	case "hashText":
 		return ergo.HashText(text(args, 0)), nil
+	case "hashSize":
+		return ergo.HashSize, nil
+	case "hashLength":
+		return ergo.HashLength, nil
+	case "isHash":
+		return ergo.IsHash(text(args, 0)), nil
+	case "checkHash":
+		return ergo.CheckHash(text(args, 0)), nil
 	case "Sha1":
 		return base16(fed(ergo.NewSHA1(), pieces(args, 0))), nil
 	case "Sha256":
@@ -133,6 +160,12 @@ func Call(name string, args []any) (result any, err error) {
 		return dataMethod(args)
 	case "Bin":
 		return binMethod(args)
+	case "intToBase62":
+		return ergo.IntToBase62(integer(args, 0)), nil
+	case "base62ToInt":
+		return ergo.Base62ToInt(text(args, 0))
+	case "mulberryData": // the functions that take their parameters by name in javascript take them in order here, the same order in every edition's driver
+		return base16(ergo.MulberryData(seed(args, 0), int(integer(args, 1)))), nil
 	case "hashProtocol.pieces.title":
 		return ergo.DefaultHashProtocol.Pieces.Title, nil
 	case "hashProtocol.pieces.size":
@@ -218,6 +251,96 @@ func Call(name string, args []any) (result any, err error) {
 			return nil, err
 		}
 		return base16(d), nil
+	case "randomBetween":
+		return ergo.RandomBetween(integer(args, 0), integer(args, 1)), nil
+	case "prefixAlphabet":
+		return ergo.PrefixAlphabet, nil
+	case "otpPrefix":
+		return ergo.OTPPrefix(text(args, 0), text(args, 1)), nil
+	case "otpGenerate":
+		return ergo.OTPGenerate(int(integer(args, 0))), nil
+	case "sameText":
+		return ergo.SameText(text(args, 0), text(args, 1)), nil
+	case "checkSameText": // a check that answers nothing answers true here, so a vector can tell it passed
+		ergo.CheckSameText(text(args, 0), text(args, 1))
+		return true, nil
+	case "passwordBits":
+		return ergo.PasswordBits(text(args, 0)), nil
+	case "passwordHash":
+		return base16(ergo.PasswordHash(text(args, 0), int(integer(args, 1)), bytes(args, 2))), nil
+	case "symmetricMakeKey":
+		return base16(ergo.SymmetricMakeKey()), nil
+	case "encryptData":
+		return base16(ergo.EncryptData(bytes(args, 0), bytes(args, 1))), nil
+	case "decryptData":
+		return answered(ergo.DecryptData(bytes(args, 0), bytes(args, 1)))
+	case "hmacSha1":
+		return base16(ergo.HMACSHA1(bytes(args, 0), bytes(args, 1))), nil
+	case "hmacSha256":
+		return base16(ergo.HMACSHA256(bytes(args, 0), bytes(args, 1))), nil
+	case "curveMakeSigningKeys":
+		return keysJSON(ergo.CurveMakeSigningKeys()), nil
+	case "curveMakeAgreementKeys":
+		return keysJSON(ergo.CurveMakeAgreementKeys()), nil
+	case "curveSign":
+		return answered(ergo.CurveSign(bytes(args, 0), bytes(args, 1)))
+	case "curveVerify":
+		return ergo.CurveVerify(bytes(args, 0), bytes(args, 1), bytes(args, 2))
+	case "curveDerive":
+		return answered(ergo.CurveDerive(bytes(args, 0), bytes(args, 1)))
+	case "totpConstants.secretSize":
+		return ergo.TOTPSecretSize, nil
+	case "totpConstants.algorithm":
+		return ergo.TOTPAlgorithm, nil
+	case "totpConstants.codeLength":
+		return ergo.TOTPCodeLength, nil
+	case "totpConstants.period":
+		return ergo.TOTPPeriod, nil
+	case "totpConstants.window":
+		return ergo.TOTPWindow, nil
+	case "isTotpSecret":
+		return ergo.IsTOTPSecret(text(args, 0)), nil
+	case "checkTotpSecret":
+		return ergo.CheckTOTPSecret(text(args, 0)), nil
+	case "isTotpCode":
+		return ergo.IsTOTPCode(text(args, 0)), nil
+	case "checkTotpCode":
+		return ergo.CheckTOTPCode(text(args, 0)), nil
+	case "totpEnroll":
+		label, _ := args[3].(bool)
+		var e ergo.TOTPEnrollment
+		if args[2] == nil { // null for the secret asks for a new random one, which is this edition's TOTPEnroll
+			e = ergo.TOTPEnroll(text(args, 0), text(args, 1), label)
+		} else {
+			e = ergo.TOTPEnrollSecret(text(args, 0), text(args, 1), bytes(args, 2), label)
+		}
+		return map[string]any{"secret": e.Secret, "identifier": e.Identifier, "title": e.Title, "uri": e.URI}, nil
+	case "totpIdentifier":
+		return ergo.TOTPIdentifier(bytes(args, 0)), nil
+	case "totpValidate":
+		return ergo.TOTPValidate(bytes(args, 0), text(args, 1), integer(args, 2)), nil
+	case "totpGenerate":
+		return ergo.TOTPGenerate(bytes(args, 0), integer(args, 1)), nil
+	case "hashCashSolve":
+		return ergo.HashCashSolve(text(args, 0), bytes(args, 1), integer(args, 2), int(integer(args, 3)), int(integer(args, 4))), nil
+	case "hashCashMine":
+		mined := settings(args, 1).HashCashMine(integer(args, 0))
+		return map[string]any{"ticket": mined.Ticket, "duration": mined.Duration}, nil
+	case "hashCashValidate": // validating takes the box of spent nonces as a list, and answers whether the ticket is valid along with the box afterwards, sorted, so a vector sees what validating left in it
+		box := map[string]bool{}
+		for i := range list(args, 2) {
+			box[text(list(args, 2), i)] = true
+		}
+		valid, err := settings(args, 3).HashCashValidate(text(args, 0), integer(args, 1), box)
+		if err != nil {
+			return nil, err
+		}
+		spent := []string{}
+		for nonce := range box {
+			spent = append(spent, nonce)
+		}
+		slices.Sort(spent)
+		return map[string]any{"valid": valid, "spent": spent}, nil
 	default:
 		return nil, fmt.Errorf("unknown function: %s", name)
 	}
@@ -242,6 +365,57 @@ func count(args []any, i int) uint64 {
 		panic(fmt.Sprintf("argument %d must be a count", i))
 	}
 	return uint64(f)
+}
+
+// seed is argument i as a seed for the mulberry generator, which is 32 bits
+func seed(args []any, i int) uint32 {
+	n := integer(args, i)
+	if n < 0 || n > math.MaxUint32 {
+		panic(fmt.Sprintf("argument %d must be a seed", i))
+	}
+	return uint32(n)
+}
+
+// answered is a result that is a Data or an error, the Data tagged as its base16
+func answered(d ergo.Data, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	return base16(d), nil
+}
+
+// keysJSON is a pair of keys as the protocol carries it, each as tagged bytes
+func keysJSON(k ergo.CurveKeys) map[string]any {
+	return map[string]any{"publicKey": base16(k.PublicKey), "privateKey": base16(k.PrivateKey)}
+}
+
+// settings is argument i as hash cash settings, {pepper, size, difficulty, quantity, expiration}, any left out keeping their default, as javascript's spread does, or the defaults when there are none
+func settings(args []any, i int) ergo.HashCashSettings {
+	s := ergo.DefaultHashCashSettings
+	if i >= len(args) || args[i] == nil {
+		return s
+	}
+	m, ok := args[i].(map[string]any)
+	if !ok {
+		panic(fmt.Sprintf("argument %d must be settings", i))
+	}
+	for k, v := range m {
+		switch k {
+		case "pepper":
+			s.Pepper = text([]any{v}, 0)
+		case "size":
+			s.Size = int(integer([]any{v}, 0))
+		case "difficulty":
+			s.Difficulty = int(integer([]any{v}, 0))
+		case "quantity":
+			s.Quantity = int(integer([]any{v}, 0))
+		case "expiration":
+			s.Expiration = integer([]any{v}, 0)
+		default:
+			panic(fmt.Sprintf("not a hash cash setting: %s", k))
+		}
+	}
+	return s
 }
 
 // cutJSON is a cut as the protocol carries it, an object with the field names the JavaScript edition's answer has
@@ -580,24 +754,6 @@ func (b *boxes) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// mulberryData is {"mulberry": seed, "length": n}, n bytes from the Mulberry32 generator at that seed, wrapping at 32 bits as every edition must, so a vector can name a realistic file of any size in a line, the way the original, the JavaScript ergo grew from, makes its test files; Mulberry32 is a well-known small PRNG by Tommy Ettinger from 2018
-func mulberryData(seed uint32, length int) ergo.Data {
-	s := seed
-	a := make([]byte, length)
-	var v uint32
-	for i := range a {
-		if i%4 == 0 { // a new 32-bit value every 4 bytes
-			s += 0x6d2b79f5
-			t := s
-			t = (t ^ t>>15) * (t | 1)
-			t ^= t + (t^t>>7)*(t|61)
-			v = t ^ t>>14
-		}
-		a[i] = byte(v >> ((i % 4) * 8)) // the appropriate byte from it, low byte first
-	}
-	return ergo.DataFromArray(a)
-}
-
 // bytes is argument i as a Data, from either tagged form, or a panic naming the argument, which Call turns into an error
 func bytes(args []any, i int) ergo.Data {
 	if i >= len(args) {
@@ -645,7 +801,7 @@ func tagged(v any) (d ergo.Data, ok bool, err error) {
 		if !isLength || seed < 0 || seed > math.MaxUint32 || length < 0 || length != math.Trunc(length) {
 			return ergo.Data{}, true, fmt.Errorf("not bytes: %v", v)
 		}
-		return mulberryData(uint32(seed), int(length)), true, nil
+		return ergo.MulberryData(uint32(seed), int(length)), true, nil // {"mulberry": seed, "length": n} is n bytes from the Mulberry32 generator at that seed, random-looking but the same every time, so a vector can name a realistic file of any size in a line
 	}
 	s, isText := m["repeat"].(string)
 	if !isText {

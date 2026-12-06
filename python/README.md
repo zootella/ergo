@@ -1,6 +1,6 @@
 # zootella-ergo
 
-Simple helper functions, the same in JavaScript, Python, Rust, and Go. This is the Python edition, on the standard library, plus the official blake3 package for BLAKE3.
+Simple helper functions, the same in JavaScript, Python, Rust, and Go. This is the Python edition, on the standard library, plus the official blake3 package for BLAKE3 and the cryptography package for AES-GCM and the P-256 curve.
 
 ```
 uv add zootella-ergo

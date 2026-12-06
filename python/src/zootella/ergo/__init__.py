@@ -172,17 +172,28 @@ import base64
 import binascii
 import functools
 import hashlib
+import hmac
 import math
 import re
 import secrets
 import time
 import unicodedata
+import urllib.parse
 from collections.abc import Buffer, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import BinaryIO, NamedTuple, Protocol
 
 from blake3 import blake3 as _blake3
+from cryptography.exceptions import InvalidSignature, InvalidTag
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import (
+    decode_dss_signature,
+    encode_dss_signature,
+)
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 # int
 
@@ -232,6 +243,33 @@ def check_int1(i: int) -> int:
     """A guard: pass an integer that's one or more through, or raise because the caller handed us something else."""
     if not is_int1(i):
         raise ValueError(f"not an integer one or more: {i!r}")
+    return i
+
+
+def int_to_text(i: int) -> str:
+    """An integer to text and back, with a round trip check: an integer has exactly one text, the numerals a person would write, with a minus sign in front of a negative, so "5", "0", and "-12" read, and "05", "+5", " 5", "5.0", and "1e3" don't."""
+    return str(check_int(i))  # Convert.
+
+
+def text_to_int(s: str) -> int:
+    """Read text back to its integer, or raise because the text isn't exactly what int_to_text writes."""
+    i = _read_int(s)
+    if i is None:  # Is None because the integer zero is falsy.
+        raise ValueError(f"not the text of an integer: {s!r}")
+    return i
+
+
+def _read_int(s: object) -> int | None:
+    """The integer text holds, or None."""
+    if not isinstance(s, str):
+        return None
+    try:
+        i = int(s, 10)  # Convert, specify radix of base10.
+    except ValueError:
+        return None  # The platform raises for text it can't read at all.
+    # Check round trip, which turns away everything int is lenient about.
+    if not is_int(i) or str(i) != s:
+        return None
     return i
 
 
@@ -330,6 +368,47 @@ def trim(s: str) -> str:
     """Take whitespace off both ends of s, by Unicode's list, which differs from Python's own strip at the four separator controls, as the essay above says."""
     # strip given a list takes off exactly those characters, from both ends
     return check_string(s).strip(_whitespace)
+
+
+# [0-9] rather than \d, which would admit other scripts' digits
+_numerals_pattern = re.compile(r"[0-9]+")
+
+
+def is_numerals(s: object, length: int | None = None) -> bool:
+    """True if s is not blank and only numerals 0-9, can start 0; with a length, s must also be exactly that long. Never raises."""
+    if not is_text(s):
+        return False  # Blank or not a string.
+    if not _numerals_pattern.fullmatch(s):
+        return False  # Not all numerals.
+    return length is None or len(s) == length  # Required length wrong.
+
+
+def check_numerals(s: str, length: int | None = None) -> str:
+    """A guard: s must be one or many numerals, optional required length."""
+    if not is_numerals(s, length):
+        raise ValueError(f"not numerals: {s!r}")
+    return s
+
+
+def take_numerals(s: str) -> str:
+    """Remove all characters but the numerals 0-9."""
+    return re.sub(r"[^0-9]", "", check_string(s))
+
+
+def is_luhn(s: object) -> bool:
+    """True if the numerals in s pass the Luhn checksum, the one the last digit of a card number is chosen to satisfy. Never raises: text that isn't numerals doesn't pass."""
+    if not is_numerals(s):
+        return False  # Make sure s is one or more numerals.
+    digits = [int(d) for d in reversed(s)]  # Turn s like "12345" into [5, 4, 3, 2, 1].
+    total = 0
+    for i, digit in enumerate(digits):
+        if i % 2 == 1:
+            # For the inner stripe color digits.
+            digit = digit * 2  # Double.
+            if digit > 9:
+                digit -= 9  # If there are two digits like 12 sum them like 3.
+        total += digit
+    return total % 10 == 0  # If ends with a 0 Hans Peter Luhn says looks good.
 
 
 # cut finds a tag in text and cuts the text around it: what's before, the tag itself, and what's after, along with whether it found the tag at all. cut_last does the same from the end, cut2 finds two tags in order and the middle between them, and cut_after_last is for text whose shape you already know, answering what comes after the last tag, and raising when the tag isn't there.
@@ -726,7 +805,6 @@ _short_months = tuple(name[:3].lower() for name in MONTH_NAMES)
 _iso_pattern = re.compile(
     r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})\.([0-9]{3})Z"
 )
-_numerals_pattern = re.compile(r"[0-9]+")
 
 
 def is_tick(t: object) -> bool:
@@ -831,7 +909,7 @@ def _parse_text(s: str) -> int | None:
         return None
     p1 = parts[0]
     # "1990", "1990feb", "1990feb2", "1990feb28"
-    if len(p1) not in (4, 7, 8, 9) or not _numerals_pattern.fullmatch(p1[:4]):
+    if len(p1) not in (4, 7, 8, 9) or not is_numerals(p1[:4]):
         return None
     y, m, d, h, i, ms = int(p1[:4]), 1, 1, 0, 0, 0
     if len(p1) >= 7:
@@ -839,19 +917,19 @@ def _parse_text(s: str) -> int | None:
             return None
         m = _short_months.index(p1[4:7]) + 1
     if len(p1) >= 8:
-        if not _numerals_pattern.fullmatch(p1[7:]):
+        if not is_numerals(p1[7:]):
             return None
         d = int(p1[7:])
     if len(parts) >= 2:
         p2 = parts[1]
         # "09" an hour, "0905" an hour and minute
-        if len(p2) not in (2, 4) or not _numerals_pattern.fullmatch(p2):
+        if len(p2) not in (2, 4) or not is_numerals(p2):
             return None
         h = int(p2[:2])
         if len(p2) == 4:
             i = int(p2[2:])
     if len(parts) >= 3:
-        if not _numerals_pattern.fullmatch(parts[2]):
+        if not is_numerals(parts[2]):
             return None
         ms = int(parts[2])
     return _join_tick(y, m, d, h, i, ms)
@@ -1318,6 +1396,63 @@ def _base62_to_bytes(s: str) -> bytes:
     return _round_trip("base62", s, b.array(), _bytes_to_base62)
 
 
+# Ascii order, for integers, below.
+_alphabet62_int = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def int_to_base62(i: int) -> str:
+    """Express integers the user may see, like a tick count in the location bar, in base62."""
+    check_int0(i)
+    if i == 0:
+        return _alphabet62_int[0]
+    remaining = i
+    s = ""
+    while remaining > 0:
+        # Loop until there's no quantity remaining to encode.
+        # Prefix s with the character the distance into alphabet of the base62 remainder.
+        s = _alphabet62_int[remaining % 62] + s
+        remaining //= 62  # Move 62x larger.
+    return s
+
+
+def base62_to_int(s: str) -> int:
+    """Read an integer back from base62, or raise because the text isn't exactly what int_to_base62 writes."""
+    check_text(s)
+    i = 0
+    for c in s:
+        i = i * 62 + _alphabet62_int.find(c)
+    if not is_int0(i) or int_to_base62(i) != s:
+        # Perform round-trip check.
+        raise ValueError(f"not an integer in base62: {s!r}")
+    return i
+
+
+def mulberry_data(seed: int, size: int) -> Data:
+    """Given an integer seed like 12345 and a byte size, make random-looking but deterministic and repeatable data."""
+    if not is_int0(seed) or seed > 0xFFFFFFFF:
+        # The generator's state is 32 bits, so a seed is too.
+        raise ValueError(f"not a seed: {seed!r}")
+    s = seed
+
+    def rng() -> int:
+        # Mulberry32 is a well-known small PRNG by Tommy Ettinger from 2018; python's ints don't wrap, so mask to 32 bits after each step the way javascript's Math.imul and >>> do.
+        nonlocal s
+        s = (s + 0x6D2B79F5) & 0xFFFFFFFF
+        t = s
+        t = ((t ^ (t >> 15)) * (t | 1)) & 0xFFFFFFFF
+        t ^= (t + ((t ^ (t >> 7)) * (t | 61))) & 0xFFFFFFFF
+        return (t ^ (t >> 14)) & 0xFFFFFFFF
+
+    a = bytearray(_check_count(size))
+    v = 0
+    for i in range(size):
+        if i % 4 == 0:
+            v = rng()  # Generate a new 32-bit value every 4 bytes.
+        # Extract the appropriate byte from the 32-bit value.
+        a[i] = (v >> ((i % 4) * 8)) & 0xFF
+    return Data(array=a)
+
+
 # bin
 
 
@@ -1394,6 +1529,24 @@ def blake3(data: Data) -> Data:
 def hash_text(s: str) -> str:
     """The SHA-256 hash of text, as base32, the shortcut for the common case; text to Data, hashed, and out in the form a database keeps hash values in."""
     return sha256(Data(text=s)).base32()
+
+
+HASH_SIZE = 32  # The SHA-256 hash value is 32 bytes.
+HASH_LENGTH = 52  # Which is 52 characters in base 32 without padding.
+# 52 base32 characters hold 260 bits and a hash is 256, so the last character's four spare bits must be zero, leaving it A or Q.
+_hash_pattern = re.compile(rf"[A-Z2-7]{{{HASH_LENGTH - 1}}}[AQ]")
+
+
+def is_hash(s: object) -> bool:
+    """True if s is what a SHA-256 hash looks like in base32, a direct test with no decode. Never raises."""
+    return isinstance(s, str) and _hash_pattern.fullmatch(s) is not None
+
+
+def check_hash(s: str) -> str:
+    """A guard: pass a hash in base32 through, or raise because the caller handed us something that isn't one."""
+    if not is_hash(s):
+        raise ValueError(f"not a hash: {s!r}")
+    return s
 
 
 class _HashObject(Protocol):
@@ -2477,3 +2630,755 @@ def _quoted_bytes(s: str) -> bytes | None:
             b.append(int(c0 + c1, 16))
             i += 2
     return bytes(b)
+
+
+# random
+
+
+def random_between(minimum: int, maximum: int) -> int:
+    """Return a random integer between and including the given minimum and maximum.
+
+    Pass 0 and 1 to flip a coin, 1 and 6 to roll a dice, and so on. The bits come from the platform's cryptographic source, and every answer in the range is equally likely.
+    """
+    check_int(minimum)
+    check_int(maximum)
+    span = maximum - minimum + 1  # How many different answers there are.
+    if not is_int1(span):
+        # A maximum below the minimum, or a range too wide to count exactly.
+        raise ValueError(f"not a range: {minimum} to {maximum}")
+    # The platform's own draw below a number, from cryptographically secure random bits, which draws again rather than favor the low answers; then shift.
+    return minimum + secrets.randbelow(span)
+
+
+# code
+
+# 21 letters that don't look like numbers, omitting gG~9, iI~1, lL~1, oO~0, sS~5.
+PREFIX_ALPHABET = "ABCDEFHJKMNPQRTUVWXYZ"
+
+
+def _prefix1(data: Data, alphabet: str) -> str:
+    """Single letter from alphabet."""
+    u = _uint32(data.array(), 0)
+    # 2^32 mod 21 = 4, so 4 of 21 letters are ~0.0000005% more likely (for PREFIX_ALPHABET).
+    return alphabet[u % len(alphabet)]
+
+
+def _prefix2(data: Data) -> str:
+    """One letter and one digit like "a2", 260 unique values, 50% collision after ~19 hashes."""
+    a = data.array()
+    # Bytes 0-3 for letter, 2^32 mod 26 = 22, ~0.0000006% bias.
+    letter = chr(97 + _uint32(a, 0) % 26)
+    # Bytes 4-7 for digits, 2^32 mod 10000 = 7296, ~0.0002% bias.
+    digits = str(_uint32(a, 4) % 10000).zfill(4)
+    return letter + digits[:1]
+
+
+def _uint32(a: bytes, i: int) -> int:
+    """The four bytes at i in a, read as one unsigned number, big-endian."""
+    return int.from_bytes(a[i : i + 4], "big")
+
+
+def otp_prefix(s: str, alphabet: str) -> str:
+    """Choose a letter from the given alphabet that is a result of the hash of s."""
+    check_text(s)
+    check_text(alphabet)
+    return _prefix1(sha256(Data(text=s)), alphabet)
+
+
+def otp_generate(strength: int) -> str:
+    """Generate a random numeric code avoiding starting 0 and any three in a row."""
+    # Provide strength as the desired length, like 4 "1234" or 6 "123456".
+    check_int1(strength)
+    # We'll modulo each random 32bit/4byte/0-4.2billion value unsigned integer into a single digit 0-9.
+    random = [secrets.randbits(32) for _ in range(strength)]
+    return _otp_pick(strength, random)
+
+
+def _otp_pick(strength: int, random: list[int]) -> str:
+    """The picking itself, a function of its inputs: the same random numbers always make the same code."""
+    ten = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    i = 0
+
+    def pick(avoid: int | None) -> int:
+        # Pick a random number 0-9, avoiding what's given, or None to play the whole table.
+        nonlocal i
+        # Is None because we're using None or a number.
+        digits = ten if avoid is None else [d for d in ten if d != avoid]
+        r = random[i]
+        i += 1
+        return digits[r % len(digits)]
+
+    # For the first digit, we exclude 0; pick will use random's first uint32 to choose random 1-9.
+    code = str(pick(0))
+    for n in range(1, strength):
+        # Loop adding remaining digits.
+        # If code ends double, avoid that digit.
+        avoid = int(code[n - 1]) if n >= 2 and code[n - 1] == code[n - 2] else None
+        code += str(pick(avoid))
+    return code
+
+
+# time attack
+
+
+def same_text(s1: str, s2: str) -> bool:
+    """Compare two secrets in time that doesn't depend on where they differ; true if they're the same."""
+    check_string(s1)
+    # Not check_text, because these can be secrets, where a space at either end is content.
+    check_string(s2)
+    if trim(s1) == "" or trim(s2) == "":
+        # Return false on different, but *raise* on a blank, so two missing values never match.
+        raise ValueError("blank")
+
+    d1 = Data(text=s1)
+    # Normalize canonical in case the user entered the same characters with different encoding.
+    d2 = Data(text=s2)
+
+    b1 = f"{d1.size()}:{d1.base16()}"
+    b2 = f"{d2.size()}:{d2.base16()}"  # Express bytes in base16 after a length prefix.
+
+    longest = max(len(b1), len(b2))
+    # Choose a random length longer than both.
+    stretch = longest + random_between(1, longest)
+
+    c1 = b1.ljust(stretch)
+    c2 = b2.ljust(stretch)  # Pad both to the same random longer length.
+
+    a1 = Data(text=c1).array()
+    # Convert each string like "2:4849  " (from "HI") to bytes.
+    a2 = Data(text=c2).array()
+
+    # Run a constant-time comparison down the two arrays; the platform's own, which avoids branching the way a loop of bitwise XOR and OR does.
+    return hmac.compare_digest(a1, a2)  # Report true if we found zero differences.
+
+
+def check_same_text(s1: str, s2: str) -> None:
+    """A guard: raise unless the two secrets are the same, without saying either in the error."""
+    if not same_text(s1, s2):
+        raise ValueError("not the same")
+
+
+# password
+
+# How many characters a password could be drawing from if it has any lowercase letter.
+_password_pool_lower = 26
+_password_pool_upper = 26  # Any uppercase letter.
+_password_pool_numerals = 10  # Any numeral.
+# Anything else; we assume a dozen different likely "special characters" like ~!@#$...
+_password_pool_other = 12
+
+
+def password_bits(s: str) -> int:
+    """Roughly how many bits of strength a password has, from the variety of its characters and its length; the caller decides how many is enough."""
+    check_string(s)
+    lower = _password_pool_lower if re.search(r"[a-z]", s) else 0
+    upper = _password_pool_upper if re.search(r"[A-Z]", s) else 0
+    numerals = _password_pool_numerals if re.search(r"[0-9]", s) else 0
+    other = _password_pool_other if re.search(r"[^a-zA-Z0-9]", s) else 0
+    # Add up the pools this password draws from.
+    pool = lower + upper + numerals + other
+    # Length is in UTF-16 code units in every edition, so a character outside the basic plane counts as two; python counts code points, so count the units of the text's UTF-16 form.
+    length = len(s.encode("utf-16-le", "surrogatepass")) // 2
+    # Each character could be any in the pool; total possibilities is pool^length; log2 of that gives bits, rounded down to a whole number.
+    return math.floor(length * math.log2(max(pool, 1)))
+
+
+_password_salt_size = 16  # PBKDF2 uses 16 bytes of salt.
+_password_hash_size = 32  # And produces 32 byte values (same as HASH_SIZE).
+
+
+def password_hash(password_text: str, iterations: int, salt_data: Data) -> Data:
+    """Hash a password for keeping, with PBKDF2 over SHA-256 for the given number of iterations and 16 bytes of salt; answers a Data of 32 bytes."""
+    # Not check_text, because a space at the start or end of a password is part of the password.
+    check_string(password_text)
+    if trim(password_text) == "":
+        # So refuse only a password with nothing in it, and keep it out of the error.
+        raise ValueError("blank password")
+    check_int1(iterations)
+    if iterations > 0xFFFFFFFF:
+        # PBKDF2 counts its iterations in 32 bits.
+        raise ValueError(f"too many iterations: {iterations}")
+    if _check_data(salt_data).size() != _password_salt_size:
+        raise ValueError(f"salt of {salt_data.size()} bytes")
+    # (1) Data uses normalization Form C, canonical composition so if a returning user enters the same characters with a different composition, the bytes in d1 will still match.
+    # (2) SHA256 the cleartext password bytes once so the message data we give to PBKDF2 is always the same length; both good form and necessary for a speed measurement made on one password to apply to another.
+    # (3) And then, run d2 through all the PBKDF2 iterations.
+    d1 = Data(text=password_text)
+    d2 = sha256(d1)
+    d3 = _pbkdf2(iterations, salt_data, d2)
+    # The hash as a Data, for the caller to write in whatever encoding it keeps hashes in.
+    return d3
+
+
+def _pbkdf2(iterations: int, salt_data: Data, message_data: Data) -> Data:
+    """Helper function which does PBKDF2."""
+    # Derive the bits using PBKDF2, the Password Based Key Derivation Function 2, from the fine folks at RSA Laboratories, with the given salt and number of iterations; hashlib takes the password as key material directly.
+    derived = hashlib.pbkdf2_hmac(
+        "sha256",
+        message_data.array(),
+        salt_data.array(),
+        iterations,
+        _password_hash_size,  # 32 bytes, 256 bits.
+    )
+    return Data(array=derived)
+
+
+# symmetric
+
+# 256-bit AES, only slightly slower than 128, and the strongest ever.
+_symmetric_strength = 256
+# 12 byte initialization vector for AES-GCM, random for each encryption and kept plain with the ciphertext.
+_symmetric_vector_size = 12
+
+
+def symmetric_make_key() -> Data:
+    """Make a new key for encrypt_data and decrypt_data, 32 random bytes in a Data."""
+    key = _symmetric_create_key()
+    key_data = _symmetric_export_key(key)
+    return key_data
+
+
+def encrypt_data(key_data: Data, plain_data: Data) -> Data:
+    """Encrypt a Data with a key, AES-256-GCM; the answer is a fresh 12 byte initialization vector and then the cipher bytes, so it's different every time."""
+    key = _symmetric_import_key(key_data)
+    cipher_data = _symmetric_encrypt(key, plain_data)
+    return cipher_data
+
+
+def decrypt_data(key_data: Data, cipher_data: Data) -> Data:
+    """Decrypt what encrypt_data made, with the same key; raises if the key is wrong or a byte has changed."""
+    key = _symmetric_import_key(key_data)
+    plain_data = _symmetric_decrypt(key, cipher_data)
+    return plain_data
+
+
+def _symmetric_create_key() -> bytes:
+    """A new key from the platform, as its bytes."""
+    return AESGCM.generate_key(bit_length=_symmetric_strength)
+
+
+def _symmetric_export_key(key: bytes) -> Data:
+    """Do this once per application instance launch. The length is 64 base16 characters."""
+    return Data(array=key)
+
+
+def _symmetric_import_key(key_data: Data) -> AESGCM:
+    """Do this once per script run, not every time a function that needs it is called!"""
+    a = _check_data(key_data).array()
+    if len(a) * 8 != _symmetric_strength:
+        # The platform would take a shorter key for a weaker AES; we take the one size, and keep the key out of the error.
+        raise ValueError(f"key of {len(a)} bytes")
+    return AESGCM(a)
+
+
+def _symmetric_encrypt(key: AESGCM, plain_data: Data) -> Data:
+    """Encrypt with an imported key, answering the initialization vector followed by cipher bytes."""
+    # Every encrypt operation has its own initialization vector of 12 secure random bytes.
+    vector = Data(random=_symmetric_vector_size)
+    plain = _check_data(plain_data).array()
+    cipher = Data(array=key.encrypt(vector.array(), plain, None))
+    store_bin = Bin(vector.size() + cipher.size())
+    # It's ok to keep the initialization vector with the cipher bytes, pack them together for storage.
+    store_bin.add(vector)
+    store_bin.add(cipher)
+    return store_bin.data()
+
+
+def _symmetric_decrypt(key: AESGCM, store_data: Data) -> Data:
+    """Stored data that is initialization vector followed by cipher bytes."""
+    # Unpack.
+    vector = _check_data(store_data).clip_view(0, _symmetric_vector_size)
+    cipher = store_data.clip_view(_symmetric_vector_size, store_data.size())
+    try:
+        return Data(array=key.decrypt(vector.array(), cipher.array(), None))
+    except InvalidTag:
+        # The platform speaks an exception of its own for bytes that don't authenticate; we raise ours, and say nothing of the key or the bytes.
+        raise ValueError("not decrypted") from None
+
+
+# hmac
+
+
+def hmac_sha1(secret_data: Data, message_data: Data) -> Data:
+    """Sign a message with a shared secret, HMAC over SHA-1, answering a Data of 20 bytes; for matching what already uses it, like TOTP."""
+    return _hmac_sign("sha1", secret_data, message_data)
+
+
+def hmac_sha256(secret_data: Data, message_data: Data) -> Data:
+    """Sign a message with a shared secret, HMAC over SHA-256, answering a Data of 32 bytes."""
+    return _hmac_sign("sha256", secret_data, message_data)
+
+
+def _hmac_sign(hash_algorithm: str, secret_data: Data, message_data: Data) -> Data:
+    """Given shared secret key should be 32 bytes of random data."""
+    if _check_data(secret_data).size() == 0:
+        # JavaScript's platform refuses a key of no bytes, so every edition does.
+        raise ValueError("blank secret")
+    # The keyed-Hash Message Authentication Code, by Mihir Bellare, Ran Canetti, and Hugo Krawczyk in their 1997 RFC 2104.
+    b = hmac.digest(
+        secret_data.array(), _check_data(message_data).array(), hash_algorithm
+    )
+    # .------------------------.
+    # |\\////////       90 min |
+    # | \/  __  ______  __     |
+    # |    /  \|\.....|/  \    |
+    # |    \__/|/_____|\__/    |
+    # | B         HMAC Secured |
+    # |    ________________    |
+    # |___/_._o________o_._\___| wtx
+    return Data(array=b)
+
+
+# curve
+
+# The curve suite: ECDSA (Elliptic Curve Digital Signature Algorithm) signing + ECDH (Elliptic Curve Diffie-Hellman, after Whitfield Diffie and Martin Hellman's 1976 key exchange) key agreement, both on the NIST P-256 curve, all on the cryptography package.
+#
+# Five public functions, all taking and returning Data objects:
+# curve_make_signing_keys()                     generate an ECDSA P-256 keypair for signing, returns CurveKeys(public_key, private_key)
+# curve_sign(key, message)                      sign a message with a private key, returns signature Data
+# curve_verify(key, signature, message)         verify a signature with a public key, returns boolean
+# curve_make_agreement_keys()                   generate an ECDH P-256 keypair for key agreement, returns CurveKeys(public_key, private_key)
+# curve_derive(my_private_key, their_public_key)  derive a shared 32 byte secret from two parties' keys
+#
+# A key is plain bytes in a Data, the numbers themselves, so it means the same thing in any language. A P-256 key is made of 32 byte numbers. A public key is a point on the curve, written the standard way in 65 bytes: the byte 4, which says both coordinates follow in full, then x, then y. A signature is 64 bytes, the two numbers r and s. A message to sign is a Data too, so the caller decides how its text becomes bytes. A private key is 97 bytes: its own public key, then its secret number, so the first 65 bytes of a private key are the public key that goes with it.
+#
+# ECDSA and ECDH both use the P-256 curve (~128 bits of security) and SHA-256, and compose with the AES-256-GCM symmetric encryption above (encrypt_data/decrypt_data) for the sign-then-encrypt pattern.
+
+# Each number in a P-256 key or signature is 32 bytes, the 256 bits the curve is named for.
+_curve_number_size = 32
+# The byte that starts a public key, saying the point's x and y both follow in full.
+_curve_point_full = 4
+# 65 bytes: a public key is that starting byte, then x, then y.
+_curve_public_size = 1 + 2 * _curve_number_size
+# 97 bytes: a private key is its own public key, then its secret number.
+_curve_private_size = _curve_public_size + _curve_number_size
+# 64 bytes: a signature is two numbers, r and then s.
+_curve_signature_size = 2 * _curve_number_size
+
+
+class CurveKeys(NamedTuple):
+    """What curve_make_signing_keys and curve_make_agreement_keys answer: a new pair of keys, each as bytes in a Data."""
+
+    public_key: Data
+    private_key: Data
+
+
+def curve_make_signing_keys() -> CurveKeys:
+    """A new ECDSA P-256 pair for signing."""
+    return _curve_make_keys()
+
+
+def curve_make_agreement_keys() -> CurveKeys:
+    """A new ECDH P-256 pair for key agreement."""
+    return _curve_make_keys()
+
+
+def curve_sign(key: Data, message_data: Data) -> Data:
+    """Sign a message with a private key, returns signature Data."""
+    private_key = _curve_import_private(key)
+    message = _check_data(message_data).array()
+    # The platform writes a signature as DER, and ours is the two numbers themselves, r and then s.
+    r, s = decode_dss_signature(private_key.sign(message, ec.ECDSA(hashes.SHA256())))
+    b = Bin(_curve_signature_size)
+    b.add(Data(array=r.to_bytes(_curve_number_size, "big")))
+    b.add(Data(array=s.to_bytes(_curve_number_size, "big")))
+    return b.data()
+
+
+def curve_verify(key: Data, signature_data: Data, message_data: Data) -> bool:
+    """Verify a signature with a public key, returns boolean."""
+    public_key = _curve_import_public(key)
+    signature = _check_data(signature_data).array()
+    message = _check_data(message_data).array()
+    if len(signature) != _curve_signature_size:
+        # Not the two numbers a signature is, so not a signature of anything.
+        return False
+    n = _curve_number_size
+    # The platform reads a signature as DER, so write r and s that way for it.
+    der = encode_dss_signature(
+        int.from_bytes(signature[:n], "big"), int.from_bytes(signature[n:], "big")
+    )
+    try:
+        public_key.verify(der, message, ec.ECDSA(hashes.SHA256()))
+    except InvalidSignature:
+        # The platform speaks an exception for a signature that doesn't verify, an ordinary answer.
+        return False
+    return True
+
+
+def curve_derive(my_private_key: Data, their_public_key: Data) -> Data:
+    """Derive a shared 32 byte secret from my private key and their public key."""
+    my_private = _curve_import_private(my_private_key)
+    their_public = _curve_import_public(their_public_key)
+    # The x of the point both sides arrive at, all 256 bits of it.
+    bits = my_private.exchange(ec.ECDH(), their_public)
+    # Hash the raw x-coordinate to remove bias and produce a uniform key.
+    return sha256(Data(array=bits))
+
+
+def _curve_make_keys() -> CurveKeys:
+    """Make a new pair of keys, returns CurveKeys(public_key, private_key), each as bytes in a Data."""
+    keys = ec.generate_private_key(ec.SECP256R1())
+    # The platform's uncompressed point form of a public key is exactly our 65 bytes.
+    public_key = Data(
+        array=keys.public_key().public_bytes(
+            Encoding.X962, PublicFormat.UncompressedPoint
+        )
+    )
+    # And it hands out the secret number as an int, which we write in 32 bytes.
+    secret = keys.private_numbers().private_value.to_bytes(_curve_number_size, "big")
+    b = Bin(_curve_private_size)
+    b.add(public_key)
+    b.add(Data(array=secret))  # The public key, then the secret number.
+    return CurveKeys(public_key, b.data())
+
+
+def _curve_import_public(key: Data) -> ec.EllipticCurvePublicKey:
+    """Hand a public key's bytes to the platform."""
+    if _check_data(key).size() != _curve_public_size or key.get(0) != _curve_point_full:
+        # The one form we take: the right size, starting with the byte 4.
+        raise ValueError(f"not a public key: {key.base16()}")
+    try:
+        return ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), key.array())
+    except ValueError:
+        # The platform refuses a point that isn't on the curve; we raise our own, with the bytes.
+        raise ValueError(f"not a public key: {key.base16()}") from None
+
+
+def _curve_import_private(key: Data) -> ec.EllipticCurvePrivateKey:
+    """Hand a private key's bytes to the platform, which takes one as its numbers."""
+    n = _curve_number_size
+    if (
+        _check_data(key).size() != _curve_private_size
+        or key.get(0) != _curve_point_full
+    ):
+        # The right size, starting with a public key; and nothing of the key in the error.
+        raise ValueError("not a private key")
+    a = key.array()
+    numbers = ec.EllipticCurvePrivateNumbers(
+        # The secret number, after the public key.
+        int.from_bytes(a[_curve_public_size:_curve_private_size], "big"),
+        ec.EllipticCurvePublicNumbers(
+            # Past the byte that starts the public key.
+            int.from_bytes(a[1 : 1 + n], "big"),
+            int.from_bytes(a[1 + n : 1 + n + n], "big"),
+            ec.SECP256R1(),
+        ),
+    )
+    try:
+        # The platform refuses a secret number that doesn't produce the point beside it.
+        return numbers.private_key()
+    except ValueError:
+        # And we say so in our own words, with nothing of the key in the error.
+        raise ValueError("not a private key") from None
+
+
+# rfc6238 totp
+
+# RFC 6238 defines TOTP for short-lived one-time passwords using synchronized device clocks, enabling two-factor authentication using authenticator apps that operate offline, aren't tied to a provider or centralized account system, and offer secure, portable verification. It's fantastic in that it is not tied to an Internet connection, a service provider, or even a software vendor.
+# It's strong yet usable security provided by pure cryptography, at its best.
+#
+# But there's an app for that: npm otpauth is popular and works in a web worker, but brings its own javascript implementation of cryptographic primitives, so instead Claude and me coded the specification on top of the platform's own HMAC, the native subtle library there in 57 lines of code, and the standard library's hmac here, below 🍅
+#
+# Also, about backup codes: Many TOTP implementations at the user level include setting backup codes, but they're not part of the standard, and we're going to use other credentials as multiple factors for account recovery instead.
+
+
+class TotpConstants:
+    """About the totp standard and our typical use of it."""
+
+    # 20 bytes = 160 bits is standard and secure; longer would make the QR code denser.
+    SECRET_SIZE = 20
+    ALGORITHM = "SHA1"  # SHA1-HMAC is what authenticator apps expect.
+    CODE_LENGTH = 6  # 6 digit codes, what users are used to.
+    PERIOD = 30  # 30 second refresh, also what users are used to.
+    # Permit codes from the previous and next 1 time periods to work with clock synchronization and user delay.
+    WINDOW = 1
+
+
+# Make sure codes and secret from the page are present and look ok with these helper functions.
+
+# 20 bytes are 160 bits, exactly 32 characters of 5 bits each, with none to spare.
+_totp_secret_pattern = re.compile(r"[A-Z2-7]{32}")
+
+
+def is_totp_secret(s: object) -> bool:
+    """True if s is a totp secret, 20 bytes encoded in base 32 like "X7C25WC6CUCF77BO7BOCVUHAZ553UKYA"; never raises."""
+    return isinstance(s, str) and _totp_secret_pattern.fullmatch(s) is not None
+
+
+def check_totp_secret(s: str) -> str:
+    """A guard: pass a totp secret in base32 through, or raise."""
+    if not is_totp_secret(s):
+        raise ValueError("not a totp secret")  # And nothing of the secret in the error.
+    return s
+
+
+def is_totp_code(code: object) -> bool:
+    """True if code is a string of 6 numerals that can start 0 like "012345"; never raises."""
+    return is_numerals(code, TotpConstants.CODE_LENGTH)
+
+
+def check_totp_code(code: str) -> str:
+    """A guard: pass a totp code through, or raise."""
+    if not is_totp_code(code):
+        raise ValueError(f"not a totp code: {code!r}")
+    return code
+
+
+class TotpEnrollment(NamedTuple):
+    """What totp_enroll answers: the secret in base32, its identifier, the title the authenticator app will show, and the address the qr code holds."""
+
+    secret: str
+    identifier: str
+    title: str
+    uri: str
+
+
+def totp_enroll(
+    brand: str, account: str, secret: Data | None = None, label: bool = False
+) -> TotpEnrollment:
+    """Make the qr code for the user to scan to set up their authenticator app.
+
+    Call with label=True to get the helpful "... [a5]".
+    """
+    check_text(brand)
+    check_text(account)
+
+    if secret is None:
+        # Generate a new secret, or given one from step 1 or for testing.
+        secret = Data(random=TotpConstants.SECRET_SIZE)
+    if _check_data(secret).size() != TotpConstants.SECRET_SIZE:
+        raise ValueError("not a totp secret")
+    identifier = totp_identifier(secret)
+    if label:
+        # Like "a2" to identify, but not help reveal, the secret.
+        account += f" [{identifier}]"
+
+    # Uri must contain path, should be site:user (colon without space).
+    path = _uri_component(brand + ":" + account)
+    parameters = "&".join(
+        f"{name}={_uri_parameter(value)}"
+        for name, value in (
+            ("secret", secret.base32()),
+            ("algorithm", TotpConstants.ALGORITHM),
+            ("digits", str(TotpConstants.CODE_LENGTH)),
+            ("period", str(TotpConstants.PERIOD)),
+            # Site brand name like "example.com" should be in path before colon above, and also here in params.
+            ("issuer", brand),
+        )
+    )
+    return TotpEnrollment(
+        secret=secret.base32(),
+        identifier=identifier,
+        # Compose text to match how the authenticator app will show this listing (colon with space).
+        title=brand + ": " + account,
+        uri=f"otpauth://totp/{path}?{parameters}",
+    )
+
+
+def _uri_component(s: str) -> str:
+    """Text for the path of an address, escaped exactly as JavaScript's encodeURIComponent does: letters, numerals, and - _ . ! ~ * ' ( ) stay, and every other character becomes its UTF-8 bytes, each as % and two uppercase base16 digits."""
+    # quote leaves letters, numerals, and - _ . ~ on its own, and safe names the rest.
+    return urllib.parse.quote(s, safe="!*'()")
+
+
+def _uri_parameter(s: str) -> str:
+    """Text for a parameter of an address, escaped exactly as JavaScript's URLSearchParams does: letters, numerals, and * - . _ stay, a space becomes +, and everything else is escaped, ~ included."""
+    # quote_plus leaves ~ alone, which URLSearchParams escapes, so escape it after.
+    return urllib.parse.quote_plus(s, safe="*").replace("~", "%7E")
+
+
+def totp_identifier(secret: Data) -> str:
+    """Compute the given totp secret's hash identifier like "g3" to show the user text like "... [g3]" to make it easier to find in the authenticator app."""
+    return _prefix2(sha256(Data(text=_check_data(secret).base32())))
+
+
+def totp_validate(secret: Data, code: str, now: int) -> bool:
+    """Determine if a code is valid for a secret at the time now, a tick from a trusted clock."""
+    check_tick(now)
+    if not is_totp_code(code):
+        return False  # A code that isn't six numerals in a string is just wrong.
+    for i in range(-TotpConstants.WINDOW, TotpConstants.WINDOW + 1):
+        # Our window is 1, so we'll loop 3 times.
+        t = now + i * TotpConstants.PERIOD * Time.SECOND
+        if t < 0:
+            continue  # In the first seconds of 1970 there's no period before this one.
+        correct = totp_generate(secret, t)
+        if code == correct:
+            return True
+    return False  # No match found.
+
+
+# The standard hashes the count of periods as an 8 byte number.
+_totp_counter_size = 8
+
+
+def totp_generate(secret: Data, now: int) -> str:
+    """Generate the same code the authenticator app does."""
+    # Counter: given a number of milliseconds since the start of 1970, generate the 8 bytes to hash.
+    period = check_tick(now) // (TotpConstants.PERIOD * Time.SECOND)
+    # All 8 bytes, big-endian; the high 4 stay zero until the year 6053, and the count's low 32 bits sit in the last 4.
+    counter = period.to_bytes(_totp_counter_size, "big")
+    array = hmac_sha1(secret, Data(array=counter)).array()
+
+    # Truncate: turn the hmac signature into the short code of numerals.
+    offset = array[-1] & 0x0F  # Use last byte's bottom 4 bits as offset.
+    code = (
+        ((array[offset] & 0x7F) << 24)  # Clear top bit of first byte, shift 24.
+        | ((array[offset + 1] & 0xFF) << 16)  # Keep all bits, shift 16.
+        | ((array[offset + 2] & 0xFF) << 8)  # Keep all bits, shift 8.
+        | (array[offset + 3] & 0xFF)  # Keep all bits, no shift.
+    ) % 10**TotpConstants.CODE_LENGTH  # Modulo by 10^CODE_LENGTH to get final code.
+    # Convert to string with leading zeros.
+    return str(code).zfill(TotpConstants.CODE_LENGTH)
+
+
+# hashcash
+
+# Hash cash makes a page do some work before the server will listen to it. The page mines a ticket, which takes it seconds, and the server checks the ticket, which takes it a millisecond. A person filling out a form never notices the cost, and someone trying to submit that form a million times has to pay it a million times.
+#
+# The work is a puzzle: find a number that, written after some given text, makes the SHA-256 hash of the whole thing start with enough 0 bits. There is no way to find one except to try numbers, and each try wins with the same small chance, so asking for one more 0 bit doubles the work.
+#
+# A ticket here holds a bucket of puzzles rather than one. A single hard puzzle is a lottery: on average it takes a certain number of tries, but one page in twenty needs three times that many, and an unlucky one needs ten times. The same work split across many easier puzzles takes the same time on average and far steadier time in practice, since a slow puzzle and a quick one even out. Friendly Captcha's developer wrote up the reasoning at https://dev.to/gzuidhof/controlling-variance-and-progress-in-proof-of-work-algorithms-26ka and their product splits its work the same way.
+#
+# More puzzles make the time steadier but the ticket longer, and the gain runs out: the spread shrinks with the square root of how many puzzles there are. The defaults below are 20 puzzles of 14 bits each. On an Apple M2, which is about as fast as a recent phone, that takes four or five seconds most of the time in JavaScript, and nearly always between two and a half and six. Twenty fits in a handful, leaves each puzzle real work, about sixteen thousand tries, and takes away the page that waits half a minute.
+#
+# All the puzzles in a ticket share one header, the settings they were mined to, a random nonce the page makes up, and the time the page says it is. Each puzzle is that header, then the puzzle's number, then the solution, so a solution can't be moved to another place in the ticket or to another ticket. The ticket is the header and then every solution, all separated by periods.
+#
+# What this does not do is tell a person from a machine. Code written for the purpose hashes far faster than a page can. Hash cash puts a price on bulk abuse; it doesn't stop a determined attacker.
+
+_hash_cash_pepper = "Fuji"  # Prevent 🌈 table attacks.
+# Bytes of random nonce the page makes up, so no two tickets are alike.
+_hash_cash_size = 16
+# Leading 0 bits the hash of each puzzle must start with; one more doubles the work.
+_hash_cash_difficulty = 14
+# Puzzles in a ticket; more makes the time to mine one steadier, and the ticket longer.
+_hash_cash_quantity = 20
+# How far the time in a ticket may be from the server's clock, either way; room for the mining, a slow device, and a page clock that's off.
+_hash_cash_expiration = Time.MINUTE
+# The pepper, nonce, time, difficulty, and quantity that start a ticket, before its solutions.
+_hash_cash_header_parts = 5
+
+
+class HashCashMined(NamedTuple):
+    """What hash_cash_mine answers: the ticket, and how many milliseconds it took to mine."""
+
+    ticket: str
+    duration: int
+
+
+def hash_cash_mine(
+    now: int,
+    pepper: str = _hash_cash_pepper,
+    size: int = _hash_cash_size,
+    difficulty: int = _hash_cash_difficulty,
+    quantity: int = _hash_cash_quantity,
+) -> HashCashMined:
+    """The page takes time to mine a valid ticket for the server, to the server's stated requirements and with a recent timestamp now."""
+    nonce = Data(random=size)  # Page quickly makes its own challenge...
+    began = _now()  # Keep track of how long this takes us.
+    # ...but then has to do real work to solve it.
+    ticket = hash_cash_solve(pepper, nonce, now, difficulty, quantity)
+    return HashCashMined(ticket, _now() - began)
+
+
+def hash_cash_solve(
+    pepper: str, nonce: Data, now: int, difficulty: int, quantity: int
+) -> str:
+    """The work itself, a function of its inputs: the same nonce always mines the same ticket."""
+    check_text(pepper)
+    _check_data(nonce)
+    if "." in pepper:
+        # A period would look like the end of the pepper.
+        raise ValueError(f"a pepper with a period: {pepper}")
+    check_int1(now)
+    check_int0(difficulty)
+    check_int1(quantity)
+    # What every puzzle in this ticket shares.
+    header = f"{pepper}.{nonce.base62()}.{now}.{difficulty}.{quantity}"
+    solutions = []
+    for puzzle in range(quantity):
+        # The first number that wins is the solution, so the ticket holds the smallest one for each puzzle.
+        solution = 0
+        while not _hash_cash_wins(header, puzzle, solution, difficulty):
+            solution += 1  # Try again.
+        solutions.append(str(solution))
+    # A ticket like "Fuji.DxmepKZiqdtINERQvAHXrj.1763757228065.14.20.21671.503.9912" and seventeen more solutions.
+    return f"{header}.{'.'.join(solutions)}"
+
+
+def _hash_cash_wins(header: str, puzzle: int, solution: int, difficulty: int) -> bool:
+    """Does this solution win this puzzle?"""
+    # The puzzle's number rides in what we hash, so a solution only works in its own place.
+    hash = sha256(Data(text=f"{header}.{puzzle}.{solution}"))
+    # Sufficiently strong; some solutions will be stronger than required!
+    return _count_leading_zeros(hash.array()) >= difficulty
+
+
+def hash_cash_validate(
+    ticket: str,
+    now: int,
+    spent: set[str],
+    pepper: str = _hash_cash_pepper,
+    size: int = _hash_cash_size,
+    difficulty: int = _hash_cash_difficulty,
+    quantity: int = _hash_cash_quantity,
+    expiration: int = _hash_cash_expiration,
+) -> bool:
+    """The server quickly validates a ticket against the same requirements it stated.
+
+    spent is a set the caller keeps, where we look for, and leave, the nonce of each ticket we accept.
+    """
+    check_int1(now)
+    # Without these two, a missing time would compare as never expired.
+    check_int0(expiration)
+    parts = check_string(ticket).split(".")
+    if len(parts) != _hash_cash_header_parts + quantity:
+        return False  # The header, then one solution for each puzzle we asked for.
+    pepper_text, nonce_text, birthday_text, difficulty_text, quantity_text = parts[
+        :_hash_cash_header_parts
+    ]
+
+    # Pepper, difficulty, and quantity must be present and correct to our specification.
+    if pepper_text != pepper:
+        return False
+    if text_to_int(difficulty_text) != difficulty:
+        return False  # This does a round trip check.
+    if text_to_int(quantity_text) != quantity:
+        return False
+
+    # Nonce size must be to spec.
+    nonce = Data(base62=nonce_text)  # And valid base62, this does a round trip check.
+    if nonce.size() != size:
+        return False
+    if nonce_text in spent:
+        return False  # Ooh, a page tried to use the same ticket again!
+
+    # Ticket must not be expired.
+    # When the page says they made the ticket, page clock not trusted or synchronized!
+    birthday = text_to_int(birthday_text)
+    if birthday < now - expiration or birthday > now + expiration:
+        return False  # Now from trusted server clock.
+
+    # And every solution must be winning.
+    header = ".".join(parts[:_hash_cash_header_parts])
+    for puzzle in range(quantity):
+        solution = text_to_int(parts[_hash_cash_header_parts + puzzle])
+        if not _hash_cash_wins(header, puzzle, solution, difficulty):
+            return False
+    # Put the used nonce in the box 🎟️ only now, so a page can't spam the box with tickets that aren't valid.
+    spent.add(nonce_text)
+    return True
+
+
+def _count_leading_zeros(array: bytes) -> int:
+    """Count how many 0 bits the given array starts with."""
+    zeros = 0
+    for i in range(len(array) * 8):
+        # Loop for each bit.
+        byte = i // 8  # Get byte and bit indices.
+        bit = 7 - (i % 8)  # Within each byte, scan from most to least significant bit.
+        if (array[byte] & (1 << bit)) != 0:
+            return zeros  # Found a 1; return our accumulated total.
+        zeros += 1  # Found a 0; count it and move forward.
+    return zeros  # The array is all 0s, actually.
