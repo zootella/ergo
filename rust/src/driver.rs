@@ -77,10 +77,10 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
         "textToTick" => refused(crate::text_to_tick(text(args, 0)?)),
         "tickToIso" => Ok(json!(crate::tick_to_iso(integer(args, 0)?))),
         "isoToTick" => refused(crate::iso_to_tick(text(args, 0)?)),
-        "monthNames" => Ok(json!(crate::MONTH_NAMES)),
-        "dayNames" => Ok(json!(crate::DAY_NAMES)),
+        "month_names" => Ok(json!(crate::MONTH_NAMES)),
+        "day_names" => Ok(json!(crate::DAY_NAMES)),
         "sayTick" => Ok(json!(crate::say_tick(integer(args, 0)?, text(args, 1)?))),
-        "tagLength" => Ok(json!(crate::TAG_LENGTH)),
+        "tag_length" => Ok(json!(crate::TAG_LENGTH)),
         "Tag" => Ok(json!(crate::tag())),
         "isTag" => Ok(json!(crate::is_tag(text(args, 0)?))),
         "checkTag" => Ok(json!(crate::check_tag(text(args, 0)?))),
@@ -88,8 +88,8 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
         "sha256" => Ok(base16(&crate::sha256(&bytes(args, 0)?))),
         "blake3" => Ok(base16(&crate::blake3(&bytes(args, 0)?))),
         "hashText" => Ok(json!(crate::hash_text(text(args, 0)?))),
-        "hashSize" => Ok(json!(crate::HASH_SIZE)),
-        "hashLength" => Ok(json!(crate::HASH_LENGTH)),
+        "hash_size" => Ok(json!(crate::HASH_SIZE)),
+        "hash_length" => Ok(json!(crate::HASH_LENGTH)),
         "isHash" => Ok(json!(crate::is_hash(text(args, 0)?))),
         "checkHash" => Ok(json!(crate::check_hash(text(args, 0)?))),
         "Sha1" => Ok(base16(
@@ -119,10 +119,10 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
             seed(args, 0)?,
             index(args, 1)?,
         ))), // the functions that take their parameters by name in javascript take them in order here, the same order in every edition's driver
-        "hashProtocol.pieces.title" => Ok(json!(crate::HashProtocol::default().pieces.title)),
-        "hashProtocol.pieces.size" => Ok(json!(crate::HashProtocol::default().pieces.size)),
-        "hashProtocol.tips.title" => Ok(json!(crate::HashProtocol::default().tips.title)),
-        "hashProtocol.tips.size" => Ok(json!(crate::HashProtocol::default().tips.size)),
+        "hash_protocol.pieces.title" => Ok(json!(crate::HashProtocol::default().pieces.title)),
+        "hash_protocol.pieces.size" => Ok(json!(crate::HashProtocol::default().pieces.size)),
+        "hash_protocol.tips.title" => Ok(json!(crate::HashProtocol::default().tips.title)),
+        "hash_protocol.tips.size" => Ok(json!(crate::HashProtocol::default().tips.size)),
         "hashMeasure" => {
             let m = args.first().ok_or("argument 0 must be a measure")?;
             let field = |k: &str| m[k].as_u64().ok_or_else(|| format!("{k} must be a count"));
@@ -186,9 +186,9 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
         "isOutlineName" => Ok(json!(crate::is_outline_name(text(args, 0)?))),
         "checkOutlineName" => Ok(json!(crate::check_outline_name(text(args, 0)?))),
         "Outline" => outline_method(args),
-        "outlineLimits.size" => Ok(json!(crate::OutlineLimits::default().size)),
-        "outlineLimits.depth" => Ok(json!(crate::OutlineLimits::default().depth)),
-        "outlineLimits.nameSize" => Ok(json!(crate::OutlineLimits::default().name_size)),
+        "outline_limits.size" => Ok(json!(crate::OutlineLimits::default().size)),
+        "outline_limits.depth" => Ok(json!(crate::OutlineLimits::default().depth)),
+        "outline_limits.nameSize" => Ok(json!(crate::OutlineLimits::default().name_size)),
         "textToOutline" => limits(args.get(1))?
             .text_to_outline(text(args, 0)?)
             .map(|o| outline_json(&o))
@@ -209,7 +209,7 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
             integer(args, 0)?,
             integer(args, 1)?
         ))),
-        "prefixAlphabet" => Ok(json!(crate::PREFIX_ALPHABET)),
+        "prefix_alphabet" => Ok(json!(crate::PREFIX_ALPHABET)),
         "otpPrefix" => Ok(json!(crate::otp_prefix(text(args, 0)?, text(args, 1)?))),
         "otpGenerate" => Ok(json!(crate::otp_generate(index(args, 0)?))),
         "sameText" => Ok(json!(crate::same_text(text(args, 0)?, text(args, 1)?))),
@@ -253,11 +253,11 @@ fn run(call: &str, args: &[Value]) -> Result<Value, String> {
         "curveDerive" => crate::curve_derive(&bytes(args, 0)?, &bytes(args, 1)?)
             .map(|d| base16(&d))
             .map_err(|e| e.to_string()),
-        "totpConstants.secretSize" => Ok(json!(crate::totp_constants::SECRET_SIZE)),
-        "totpConstants.algorithm" => Ok(json!(crate::totp_constants::ALGORITHM)),
-        "totpConstants.codeLength" => Ok(json!(crate::totp_constants::CODE_LENGTH)),
-        "totpConstants.period" => Ok(json!(crate::totp_constants::PERIOD)),
-        "totpConstants.window" => Ok(json!(crate::totp_constants::WINDOW)),
+        "totp_constants.secret_size" => Ok(json!(crate::totp_constants::SECRET_SIZE)),
+        "totp_constants.algorithm" => Ok(json!(crate::totp_constants::ALGORITHM)),
+        "totp_constants.code_length" => Ok(json!(crate::totp_constants::CODE_LENGTH)),
+        "totp_constants.period" => Ok(json!(crate::totp_constants::PERIOD)),
+        "totp_constants.window" => Ok(json!(crate::totp_constants::WINDOW)),
         "isTotpSecret" => Ok(json!(crate::is_totp_secret(text(args, 0)?))),
         "checkTotpSecret" => Ok(json!(crate::check_totp_secret(text(args, 0)?))),
         "isTotpCode" => Ok(json!(crate::is_totp_code(text(args, 0)?))),

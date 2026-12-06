@@ -37,7 +37,7 @@ Outlines are meant to be small, well under 8 KB as binary, and one in memory tak
 
 | | JavaScript | Python | Rust | Go |
 |---|---|---|---|---|
-| the defaults | `outlineLimits` | `OUTLINE_LIMITS` | `OutlineLimits::default()` | `DefaultOutlineLimits` |
+| the defaults | `outline_limits` | `OUTLINE_LIMITS` | `OutlineLimits::default()` | `DefaultOutlineLimits` |
 | reading within others | `dataToOutline(d, {size: 64 * Size.mb})` | `data_to_outline(d, OutlineLimits(size=64 * Size.MB))` | `OutlineLimits { size, ..OutlineLimits::default() }.data_to_outline(&d)?` | a copy of `DefaultOutlineLimits` with `Size` raised, then `limits.DataToOutline(d)` |
 
 `textToOutline` takes limits the same way.

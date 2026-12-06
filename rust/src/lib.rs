@@ -534,7 +534,7 @@ pub mod time {
 // The standard library has no regular expressions, so a short scanner finds the tags, trying the words in the same order the other editions do, each longer word before its prefixes. Like a regular expression, it reads the template once, left to right, so a # it read as part of a fraction that makes no tag stays text rather than starting a tag of its own, and "#.##.#secs" says "#.##.3600secs" for an hour. The shared vectors hold it to the same cuts, and the fuzz test holds it to them on random templates.
 
 /// Each unit's words, whole and short, with the size of the unit in milliseconds, which is also how the code tells units apart; each longer word comes before its prefixes, since the first that matches wins, and a template writes each in lowercase, title case, or all capitals.
-const DURATION_WORDS: [(&str, i64); 24] = [
+const DURATION_UNITS: [(&str, i64); 24] = [
     ("years", time::YEAR),
     ("yrs", time::YEAR),
     ("yr", time::YEAR),
@@ -586,7 +586,7 @@ fn duration_tag(template: &str, i: usize) -> (Option<DurationTag<'_>>, usize) {
         j += c.len_utf8(); // any whitespace, which is_whitespace asks unicode about, a character at a time since most of it takes more than a byte
     }
     let rest = &b[j..];
-    let Some((word, unit)) = DURATION_WORDS.iter().find(|(w, _)| spelled(rest, w)) else {
+    let Some((word, unit)) = DURATION_UNITS.iter().find(|(w, _)| spelled(rest, w)) else {
         return (None, j); // no unit's spelling starts what follows, so the # and any fraction it read are only text
     };
     let end = j + word.len();
@@ -810,7 +810,7 @@ pub fn say_time_race(span: i64) -> String {
 // The standard library has no calendar, only SystemTime, so the few lines of arithmetic between a count of days and a year, month, and day are here, and the shared vectors and the fuzz test pin them against the other three editions' platforms.
 
 /// The last millisecond of 9999, which keeps a year at four digits in every edition.
-const LAST_TICK: i64 = 253_402_300_799_999;
+const TICK_MAX: i64 = 253_402_300_799_999;
 
 /// The months of the year, whole and in title case the way a sentence writes them, so a caller clips and then needs only `to_uppercase` or `to_lowercase` for the other two cases. In English, each short name is the first three letters, like "Aug", which the short form and [`say_tick`] both clip out.
 pub const MONTH_NAMES: [&str; 12] = [
@@ -868,7 +868,7 @@ struct Parts {
 /// assert!(!zootella_ergo::is_tick(-1));
 /// ```
 pub fn is_tick(t: i64) -> bool {
-    (0..=LAST_TICK).contains(&t)
+    (0..=TICK_MAX).contains(&t)
 }
 
 /// A guard: pass a tick through, or panic because the caller handed us something that isn't one.
@@ -915,7 +915,7 @@ fn join_tick(p: &Parts) -> Option<i64> {
         + i64::from(p.h) * time::HOUR
         + i64::from(p.i) * time::MINUTE
         + i64::from(p.ms);
-    (0..=LAST_TICK).contains(&t).then_some(t)
+    (0..=TICK_MAX).contains(&t).then_some(t)
 }
 
 /// The year, month, and day of a count of days since 1970, by Howard Hinnant's arithmetic: count from march 1 so leap days fall at the end of the year, in eras of 400 years, the leap cycle. Days here are never negative, since ticks start at 1970.
@@ -1602,7 +1602,8 @@ fn base32_to_bytes(s: &str) -> Result<Vec<u8>, DataError> {
 // Why so many different encoding formats? base16 is good because it's simple, standard, and you can see the bytes. base32 is shorter, double-clickable, and always the same length, good for storing hash values in the database. base62 is shorter and double-clickable, good for bytes in the query string of api calls and the location bar the user might see. base64 is about the same length, standard, but not double-clickable, included here for completeness.
 
 /// Narrow characters in popular spots, for data.
-const ALPHABET62_STREAM: &[u8] = b"1023456789ABCDEFIGHJKLMNOPQRSTUVjWXYZabcdefghkmnlopqrstuvwxyzi";
+const BASE62_STREAM_ALPHABET: &[u8] =
+    b"1023456789ABCDEFIGHJKLMNOPQRSTUVjWXYZabcdefghkmnlopqrstuvwxyzi";
 //                                 ^               ^               ^               ^            ^
 //                                 1               I               j               l            i  moved characters
 //                                 0               16              32              48           61  to these indices
@@ -1633,10 +1634,10 @@ fn bytes_to_base62(a: &[u8]) -> String {
 
         // describe the 6 bits with a numeral or letter, 111100 is 60, if 61 move forward 4, not 6
         if code < 61 {
-            s.push(ALPHABET62_STREAM[code as usize] as char); // 000000 0 through 111100 60 append character at that index
+            s.push(BASE62_STREAM_ALPHABET[code as usize] as char); // 000000 0 through 111100 60 append character at that index
             i += 6;
         } else {
-            s.push(ALPHABET62_STREAM[61] as char); // 111101 61, 111110 62, and 111111 63 append 'i' and move past '1111'
+            s.push(BASE62_STREAM_ALPHABET[61] as char); // 111101 61, 111110 62, and 111111 63 append 'i' and move past '1111'
             i += 4;
         }
     }
@@ -1647,7 +1648,7 @@ fn base62_to_bytes(s: &str) -> Result<Vec<u8>, DataError> {
     let mut hold = 0u32; // a place to hold bits from several characters until we have 8 and can write a byte
     let mut bits = 0; // the number of bits stored in the right side of hold right now
     for c in s.bytes() {
-        let code = ALPHABET62_STREAM
+        let code = BASE62_STREAM_ALPHABET
             .iter()
             .position(|&x| x == c)
             .ok_or_else(|| refuse("base62", s))? as u32;
@@ -1671,7 +1672,8 @@ fn base62_to_bytes(s: &str) -> Result<Vec<u8>, DataError> {
 }
 
 /// Ascii order, for integers, below.
-const ALPHABET62_INT: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const BASE62_INT_ALPHABET: &[u8] =
+    b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 /// Express integers the user may see, like a tick count in the location bar, in base62.
 ///
@@ -1685,13 +1687,16 @@ const ALPHABET62_INT: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijkl
 pub fn int_to_base62(i: i64) -> String {
     check_int0(i);
     if i == 0 {
-        return char::from(ALPHABET62_INT[0]).to_string();
+        return char::from(BASE62_INT_ALPHABET[0]).to_string();
     }
     let mut remaining = i;
     let mut s = String::new();
     while remaining > 0 {
         // Loop until there's no quantity remaining to encode.
-        s.insert(0, char::from(ALPHABET62_INT[(remaining % 62) as usize])); // Prefix s with the character the distance into alphabet of the base62 remainder.
+        s.insert(
+            0,
+            char::from(BASE62_INT_ALPHABET[(remaining % 62) as usize]),
+        ); // Prefix s with the character the distance into alphabet of the base62 remainder.
         remaining /= 62; // Move 62x larger.
     }
     s
@@ -1707,7 +1712,7 @@ pub fn base62_to_int(s: &str) -> Result<i64, ParseError> {
     let refused = || ParseError(s.to_string());
     let mut i: i64 = 0;
     for c in s.bytes() {
-        let digit = ALPHABET62_INT.iter().position(|&x| x == c);
+        let digit = BASE62_INT_ALPHABET.iter().position(|&x| x == c);
         let digit = digit.ok_or_else(refused)? as i64; // A character outside the alphabet.
         i = i
             .checked_mul(62)
@@ -4197,7 +4202,7 @@ pub fn totp_generate(secret: &Data, now: i64) -> String {
 /// Prevent 🌈 table attacks.
 const HASH_CASH_PEPPER: &str = "Fuji";
 /// Bytes of random nonce the page makes up, so no two tickets are alike.
-const HASH_CASH_SIZE: usize = 16;
+const HASH_CASH_NONCE_SIZE: usize = 16;
 /// Leading 0 bits the hash of each puzzle must start with; one more doubles the work.
 const HASH_CASH_DIFFICULTY: i64 = 14;
 /// Puzzles in a ticket; more makes the time to mine one steadier, and the ticket longer.
@@ -4237,7 +4242,7 @@ impl Default for HashCashSettings {
     fn default() -> HashCashSettings {
         HashCashSettings {
             pepper: HASH_CASH_PEPPER.to_string(),
-            size: HASH_CASH_SIZE,
+            size: HASH_CASH_NONCE_SIZE,
             difficulty: HASH_CASH_DIFFICULTY,
             quantity: HASH_CASH_QUANTITY,
             expiration: HASH_CASH_EXPIRATION,

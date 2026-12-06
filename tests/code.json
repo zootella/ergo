@@ -1,5 +1,5 @@
 [
-  {"function": "prefixAlphabet", "input": [], "output": "ABCDEFHJKMNPQRTUVWXYZ", "note": "21 letters that don't look like numbers"},
+  {"function": "prefix_alphabet", "input": [], "output": "ABCDEFHJKMNPQRTUVWXYZ", "note": "21 letters that don't look like numbers"},
   {"function": "otpPrefix", "input": ["3IXdnF46zWIYmRb9TYFuw","ABCD"], "output": "A", "note": "a letter from the alphabet, chosen by the hash of the text"},
   {"function": "otpPrefix", "input": ["4195KLh3ApK74M5gFHnbJ","ABCD"], "output": "D", "note": "another"},
   {"function": "otpPrefix", "input": ["6MIg9Bwj1ZC8wx6BLSgML","ABCD"], "output": "B", "note": "and another"},

@@ -154,10 +154,10 @@ function _trimEnd(s) {
 	while (end > 0 && _isWhitespace(s[end - 1])) end--
 	return s.slice(0, end)
 }
-const whitespaceCharacter = /^\p{White_Space}$/u // one character on Unicode's list; all 25 are in the basic plane, a single code unit each, so checking a string a code unit at a time finds every one
+const whitespace_pattern = /^\p{White_Space}$/u // one character on Unicode's list; all 25 are in the basic plane, a single code unit each, so checking a string a code unit at a time finds every one
 // true if c, a single code unit, is whitespace
 function _isWhitespace(c) {
-	return whitespaceCharacter.test(c)
+	return whitespace_pattern.test(c)
 }
 
 // True if s is not blank and only numerals 0-9, can start 0; with a length, s must also be exactly that long. Never throws.
@@ -287,14 +287,14 @@ export const Size = /*#__PURE__*/ Object.freeze({
 })
 
 // each 1024 of the one before, labeled the everyday way; bytes come before these, and are the one unit that pluralizes
-const sizeUnits = [' KB', ' MB', ' GB', ' TB', ' PB', ' EB', ' ZB', ' YB']
+const size_units = [' KB', ' MB', ' GB', ' TB', ' PB', ' EB', ' ZB', ' YB']
 
 // say a count of bytes in four digits or less with a unit, like "1 byte", "2 bytes", or "117 MB"; n is a count, a whole number zero or more within the integer ceiling, and anything else throws, so ask isInt0(n) first about a number from outside; the count rounds down
 export function saySize4(n) {
 	_checkCount(n) // a fraction of a byte, or a negative count, is a bug in the caller, which should have made it whole
 	if (n <= 9999) return `${n} byte${n == 1 ? '' : 's'}` // at most four digits of bytes, so say bytes; singular only for exactly one
 	let w = n // whole units of the unit we're counting in
-	for (let unit of sizeUnits) {
+	for (let unit of size_units) {
 		w = Math.floor(w / Size.kb) // count in the next unit up
 		if (w <= 9999) return w + unit // fits in four digits, so this is the unit to say it in
 	}
@@ -335,7 +335,7 @@ A unit only counts right after a #, so words and numbers around the tags pass th
 */
 
 // each unit's words, whole and short, to the name of the unit in Time, each longer word before its prefixes, since the first that matches wins; a template writes each in lowercase, title case, or all capitals
-const durationUnits = {
+const duration_units = {
 	years: 'year',
 	yrs: 'year',
 	yr: 'year',
@@ -361,7 +361,7 @@ const durationUnits = {
 	sec: 'second',
 	s: 'second',
 }
-const durationTags = /#(\.#{1,3})?(\p{White_Space}*)([A-Za-z]*)/gu // a #, a fraction for seconds, any whitespace, and the run of english letters after them, where sayDuration looks for a unit's word; \p{White_Space} is unicode's own list, while \s leaves out the next line control and counts the byte order mark
+const duration_tag_pattern = /#(\.#{1,3})?(\p{White_Space}*)([A-Za-z]*)/gu // a #, a fraction for seconds, any whitespace, and the run of english letters after them, where sayDuration looks for a unit's word; \p{White_Space} is unicode's own list, while \s leaves out the next line control and counts the byte order mark
 
 // say a span of milliseconds in the units a template names, like "# hours # minutes" for "2 hours 5 minutes"; one way, with no reader
 export function sayDuration(span, template) {
@@ -372,7 +372,7 @@ export function sayDuration(span, template) {
 	let texts = [] // the text before each tag, and then the text after the last one
 	let tags = [] // each tag's unit, the whitespace and word it was written with, and how many digits of a second it wants
 	let at = 0 // where the text not yet cut begins
-	for (let match of template.matchAll(durationTags)) {
+	for (let match of template.matchAll(duration_tag_pattern)) {
 		let [all, fraction, whitespace, letters] = match
 		let found = _durationWord(letters)
 		if (!found) continue // no unit's spelling starts the letters, so the # and any fraction it read are only text
@@ -423,7 +423,7 @@ export function sayDuration(span, template) {
 }
 // the unit a run of letters starts with and the word as written, spelled exactly in lowercase, title case, or all capitals, like days, Days, or DAYS, trying each longer word before its prefixes; or false
 function _durationWord(letters) {
-	for (let [word, unit] of Object.entries(durationUnits)) {
+	for (let [word, unit] of Object.entries(duration_units)) {
 		let title = word[0].toUpperCase() + word.slice(1)
 		for (let spelling of [word, title, word.toUpperCase()]) {
 			if (letters.startsWith(spelling)) return {word: spelling, unit}
@@ -500,11 +500,11 @@ Each form reads back to exactly the tick that wrote it, and reads nothing else. 
 Every function that takes a tick throws on a number that isn't one, because a caller handing it one has a bug. A number from outside, like a system clock or a file's modified time, isn't the caller's to vouch for, so isTick asks about it first, and asking never fails; once isTick says yes, nothing here throws on that tick. checkTick is the guard that enforces the same answer, and it's the gate every function here goes through.
 */
 
-const lastTick = 253402300799999 // the last millisecond of 9999, which keeps a year at four digits in every edition
+const tick_max = 253402300799999 // the last millisecond of 9999, which keeps a year at four digits in every edition
 
 // the months of the year and the days of the week, whole and in title case the way a sentence writes them, so a caller clips and then needs only toUpperCase or toLowerCase for the other two cases
 // in english, each short name is the first three letters, like "Aug" and "Thu", which the short form and sayTick both clip out; frozen, so no caller can change them under either
-export const monthNames = /*#__PURE__*/ Object.freeze([
+export const month_names = /*#__PURE__*/ Object.freeze([
 	'January',
 	'February',
 	'March',
@@ -518,7 +518,7 @@ export const monthNames = /*#__PURE__*/ Object.freeze([
 	'November',
 	'December',
 ])
-export const dayNames = /*#__PURE__*/ Object.freeze([
+export const day_names = /*#__PURE__*/ Object.freeze([
 	'Sunday', // first in every edition, the way javascript's getUTCDay and go's Weekday count from 0; python's own weekday() starts with monday, so a python caller who wants the week the other three keep has it here
 	'Monday',
 	'Tuesday',
@@ -527,11 +527,11 @@ export const dayNames = /*#__PURE__*/ Object.freeze([
 	'Friday',
 	'Saturday',
 ])
-const isoPattern = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})\.([0-9]{3})Z$/ // the one shape of the iso form
+const iso_pattern = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})\.([0-9]{3})Z$/ // the one shape of the iso form
 
 // true if t is a tick, an integer from zero through the last millisecond of 9999; never throws, so a number from outside can be asked about first
 export function isTick(t) {
-	return Number.isSafeInteger(t) && t >= 0 && t <= lastTick
+	return Number.isSafeInteger(t) && t >= 0 && t <= tick_max
 }
 // a guard: pass a tick through, or throw because the caller handed us something that isn't one
 export function checkTick(t) {
@@ -545,13 +545,13 @@ export function tickToIso(t) {
 }
 // read the iso form back to its tick, or throw because the text isn't exactly what a tick writes
 export function isoToTick(s) {
-	let m = isoPattern.exec(s)
+	let m = iso_pattern.exec(s)
 	let t = -1 // not a tick, until the text proves otherwise
 	if (m) {
 		let [y, mo, d, h, i, sec, ms] = m.slice(1).map(Number)
 		t = Date.UTC(y, mo - 1, d, h, i, sec, ms) // a month is 0 through 11 here, and february 30 rolls into march
 	}
-	if (!(t >= 0 && t <= lastTick) || tickToIso(t) != s) {
+	if (!(t >= 0 && t <= tick_max) || tickToIso(t) != s) {
 		throw new Error(`not the iso form of a tick: ${JSON.stringify(s)}`) // the round trip is the final check, catching the rolled february 30 and a year under 100 that Date.UTC moved to the 1900s
 	}
 	return t
@@ -574,7 +574,7 @@ export function tickToText(t) {
 	if (i > 0) depth = 4
 	if (ms > 0) depth = 5
 	let text = String(y)
-	if (depth >= 1) text += monthNames[m - 1].slice(0, 3).toLowerCase() // the short name in lowercase, like "aug"
+	if (depth >= 1) text += month_names[m - 1].slice(0, 3).toLowerCase() // the short name in lowercase, like "aug"
 	if (depth >= 2) text += day
 	if (depth >= 3) text += '.' + String(h).padStart(2, '0')
 	if (depth >= 4) text += String(i).padStart(2, '0')
@@ -601,7 +601,7 @@ function _parseText(s) {
 	let i = 0
 	let ms = 0
 	if (p1.length >= 7) {
-		m = monthNames.findIndex(name => name.slice(0, 3).toLowerCase() == p1.slice(4, 7)) + 1 // 0 if the text isn't the short name of a month, in lowercase
+		m = month_names.findIndex(name => name.slice(0, 3).toLowerCase() == p1.slice(4, 7)) + 1 // 0 if the text isn't the short name of a month, in lowercase
 		if (m == 0) return false
 	}
 	if (p1.length >= 8) {
@@ -638,14 +638,14 @@ A fraction of a millisecond, like the one performance.timeOrigin + performance.n
 Some things are left out on purpose. There's no reader, since the two forms above are for reading. There's no two-digit year. There are no time zones: sayTick writes the fields of the tick it's given as they fall in UTC, and works the same for a moment anywhere on earth. Keep times in UTC, and if a person should see their own wall clock, shift the tick by their offset at the very end, just before saying it. And there's no localization: the names are English, the same everywhere, and a page that wants its reader's language can hand the tick to the browser's Intl.
 */
 
-const sayTags =
+const say_tag_pattern =
 	/YYYY|MMMM|Mmmm|mmmm|MMM|Mmm|mmm|MM|M|DDDD|Dddd|dddd|DDD|Ddd|ddd|DD|D|hh12|hh24|h12|h24|mm|ss|ttt|tt|t|AA|aa|A|a/g // every tag, each longer one before its prefixes, since alternation takes the first that matches at a position rather than the longest
 
 // write tick t for a person to read, in the shape a template of tags describes, like "Mmm D, YYYY" for "Aug 6, 2026"; one way, with no reader
 export function sayTick(t, template) {
 	let d = new Date(_wholeTick(t))
 	_checkTemplate(template)
-	return template.replace(sayTags, tag => _sayTag(d, tag)) // one pass over the template; each value goes to the output and is never read again
+	return template.replace(say_tag_pattern, tag => _sayTag(d, tag)) // one pass over the template; each value goes to the output and is never read again
 }
 // the whole millisecond a say function was handed, its fraction dropped down to the millisecond the moment falls in, or throw because that isn't a tick; so sayTick takes 1.5, which isTick refuses, and isTick(Math.floor(t)) is the question to ask first
 function _wholeTick(t) {
@@ -679,8 +679,8 @@ function _sayTag(d, tag) {
 	// the rest are words: the month's name, the weekday's name, or am and pm, each in the case of its tag
 	let word = ''
 	let first = tag[0].toLowerCase() // m for the month, d for the weekday, a for am and pm
-	if (first == 'm') word = monthNames[month]
-	if (first == 'd') word = dayNames[d.getUTCDay()]
+	if (first == 'm') word = month_names[month]
+	if (first == 'd') word = day_names[d.getUTCDay()]
 	if (first == 'a') word = hour < 12 ? 'AM' : 'PM'
 	if (tag.length < 4) word = word.slice(0, tag.length) // a shorter tag writes as many letters as it has: Aug for Mmm, P for A, and both letters of PM for AA
 	return _caseLike(word, tag)
@@ -699,30 +699,30 @@ function _caseLike(word, tag) {
 //  \__\__,_|\__, |
 //           |___/
 
-export const tagLength = 21 // long enough to be unique, short enough to be reasonable, and nanoid's default
+export const tag_length = 21 // long enough to be unique, short enough to be reasonable, and nanoid's default
 
 // letters and numerals only, so a double-click selects the whole tag; nanoid's default alphabet also has - and _
-const tagAlphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+const tag_alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 
 // generate a new universally unique tag of 21 letters and numerals, like "AgKxru95C7jFp5iPuK9O7"
 export function Tag() {
 	// the algorithm is nanoid's: mask random bytes down to the alphabet's size, and skip the few values that land past its end, so every character is equally likely
 	let mask = 63 // the alphabet has 62 characters; 63 is the smallest all-ones mask that covers them
-	let step = Math.ceil((1.6 * mask * tagLength) / tagAlphabet.length) // random bytes per draw; 1.6 is nanoid's margin so one draw almost always suffices
+	let step = Math.ceil((1.6 * mask * tag_length) / tag_alphabet.length) // random bytes per draw; 1.6 is nanoid's margin so one draw almost always suffices
 	let tag = ''
 	while (true) {
 		let bytes = crypto.getRandomValues(new Uint8Array(step))
 		for (let b of bytes) {
 			let i = b & mask // 0 through 63
-			if (i < tagAlphabet.length) tag += tagAlphabet[i] // 62 and 63 fall past the end; skipping them keeps the distribution uniform
-			if (tag.length == tagLength) return tag
+			if (i < tag_alphabet.length) tag += tag_alphabet[i] // 62 and 63 fall past the end; skipping them keeps the distribution uniform
+			if (tag.length == tag_length) return tag
 		}
 	}
 }
 
 // true if s is exactly 21 letters and numerals
 export function isTag(s) {
-	return typeof s == 'string' && s.length == tagLength && /^[0-9A-Za-z]+$/.test(s)
+	return typeof s == 'string' && s.length == tag_length && /^[0-9A-Za-z]+$/.test(s)
 }
 
 // a guard: pass a tag through, or throw because the caller handed us something that isn't one
@@ -926,7 +926,7 @@ function _base64ToArray(s) {
 //
 
 // base32, for hash values in a database, so they can be short, but also always the same length
-const base32Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+const base32_alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 let _base32Decoder // lookup table for decoding, made once on first use
 function _arrayToBase32(a) {
 	let s = '' // encoded string output
@@ -937,18 +937,18 @@ function _arrayToBase32(a) {
 		bits += 8
 		while (bits >= 5) {
 			// while there are enough bits for a base32 character
-			s += base32Alphabet[(value >>> (bits - 5)) & 31] // extract the top 5 bits as a base32 character
+			s += base32_alphabet[(value >>> (bits - 5)) & 31] // extract the top 5 bits as a base32 character
 			bits -= 5
 		}
 	}
-	if (bits > 0) s += base32Alphabet[(value << (5 - bits)) & 31] // handle the remaining bits
+	if (bits > 0) s += base32_alphabet[(value << (5 - bits)) & 31] // handle the remaining bits
 	return s
 }
 function _base32ToArray(s) {
 	if (!_base32Decoder) {
 		// on first use, make the lookup array
 		_base32Decoder = new Uint8Array(256)
-		for (let i = 0; i < base32Alphabet.length; i++) _base32Decoder[base32Alphabet.charCodeAt(i)] = i // map base32 characters to their indices
+		for (let i = 0; i < base32_alphabet.length; i++) _base32Decoder[base32_alphabet.charCodeAt(i)] = i // map base32 characters to their indices
 	}
 	let bits = 0 // bit counter
 	let value = 0 // holds the accumulated bits
@@ -976,7 +976,7 @@ function _base32ToArray(s) {
 Why so many different encoding formats? base16 is good because it's simple, standard, and you can see the bytes. base32 is shorter, double-clickable, and always the same length, good for storing hash values in the database. base62 is shorter and double-clickable, good for bytes in the query string of api calls and the location bar the user might see. base64 is about the same length, standard, but not double-clickable, included here for completeness.
 */
 
-const alphabet62Stream = '1023456789ABCDEFIGHJKLMNOPQRSTUVjWXYZabcdefghkmnlopqrstuvwxyzi' // narrow characters in popular spots, for data
+const base62_stream_alphabet = '1023456789ABCDEFIGHJKLMNOPQRSTUVjWXYZabcdefghkmnlopqrstuvwxyzi' // narrow characters in popular spots, for data
 /*                        ^               ^               ^               ^            ^
                           1               I               j               l            i  moved characters
                           0               16              32              48           61  to these indices
@@ -1013,10 +1013,10 @@ function _arrayToBase62(a) {
 
 		// describe the 6 bits with a numeral or letter, 111100 is 60, if 61 move forward 4, not 6
 		if (code < 61) {
-			s += alphabet62Stream.charAt(code) // 000000 0 through 111100 60 append character at that index
+			s += base62_stream_alphabet.charAt(code) // 000000 0 through 111100 60 append character at that index
 			i += 6
 		} else {
-			s += alphabet62Stream.charAt(61) // 111101 61, 111110 62, and 111111 63 append 'i' and move past '1111'
+			s += base62_stream_alphabet.charAt(61) // 111101 61, 111110 62, and 111111 63 append 'i' and move past '1111'
 			i += 4
 		}
 	}
@@ -1033,7 +1033,7 @@ function _base62ToArray(s) {
 	for (let i = 0; i < s.length; i++) {
 		// get a character from the text
 		c = s.charAt(i)
-		code = alphabet62Stream.indexOf(c)
+		code = base62_stream_alphabet.indexOf(c)
 		if (code < 0) throw new Error(`not base62: ${JSON.stringify(s)}`)
 
 		// insert the bits from code into hold
@@ -1054,17 +1054,17 @@ function _base62ToArray(s) {
 	return _roundTrip('base62', s, b.array(), _arrayToBase62) // which refuses a last character with bits that don't belong to any byte
 }
 
-const alphabet62Int = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz' // Ascii order, for integers, below.
+const base62_int_alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz' // Ascii order, for integers, below.
 
 // Express integers the user may see, like a tick count in the location bar, in base62.
 export function intToBase62(i) {
 	checkInt0(i)
-	if (i == 0) return alphabet62Int[0]
+	if (i == 0) return base62_int_alphabet[0]
 	let remaining = i
 	let s = ''
 	while (remaining > 0) {
 		// Loop until there's no quantity remaining to encode.
-		s = alphabet62Int[remaining % 62] + s // Prefix s with the character the distance into alphabet of the base62 remainder.
+		s = base62_int_alphabet[remaining % 62] + s // Prefix s with the character the distance into alphabet of the base62 remainder.
 		remaining = Math.floor(remaining / 62) // Move 62x larger.
 	}
 	return s
@@ -1074,7 +1074,7 @@ export function base62ToInt(s) {
 	checkText(s)
 	let i = 0
 	for (let sIndex = 0; sIndex < s.length; sIndex++) {
-		i = i * 62 + alphabet62Int.indexOf(s[sIndex])
+		i = i * 62 + base62_int_alphabet.indexOf(s[sIndex])
 	}
 	if (!isInt0(i) || intToBase62(i) != s) throw new Error(`not an integer in base62: ${JSON.stringify(s)}`) // Perform round-trip check.
 	return i
@@ -1178,12 +1178,12 @@ export async function hashText(s) {
 	return (await sha256(Data({text: s}))).base32()
 }
 
-export const hashSize = 32 // The SHA-256 hash value is 32 bytes.
-export const hashLength = 52 // Which is 52 characters in base 32 without padding.
-const hashPattern = new RegExp(`^[A-Z2-7]{${hashLength - 1}}[AQ]$`) // 52 base32 characters hold 260 bits and a hash is 256, so the last character's four spare bits must be zero, leaving it A or Q.
+export const hash_size = 32 // The SHA-256 hash value is 32 bytes.
+export const hash_length = 52 // Which is 52 characters in base 32 without padding.
+const hash_pattern = new RegExp(`^[A-Z2-7]{${hash_length - 1}}[AQ]$`) // 52 base32 characters hold 260 bits and a hash is 256, so the last character's four spare bits must be zero, leaving it A or Q.
 // True if s is what a SHA-256 hash looks like in base32, a direct test with no decode. Never throws.
 export function isHash(s) {
-	return typeof s == 'string' && hashPattern.test(s)
+	return typeof s == 'string' && hash_pattern.test(s)
 }
 // A guard: pass a hash in base32 through, or throw because the caller handed us something that isn't one.
 export function checkHash(s) {
@@ -1285,7 +1285,7 @@ export function hashStripeOverlap(foreground, background) {
 //
 
 // a new simple protocol that can hash huge files on both the server and the page; introducing the "Fuji" system 🗻
-export const hashProtocol = /*#__PURE__*/ Object.freeze({
+export const hash_protocol = /*#__PURE__*/ Object.freeze({
 	pieces: /*#__PURE__*/ Object.freeze({
 		title: 'Fuji.Pieces.SHA256.4MiB.',
 		size: 4194304, // 4 * Size.mb, written out so a bundler can drop it; the vectors pin it
@@ -1311,7 +1311,7 @@ function _full(bin) {
 
 // given a standard JavaScript File object (extends Blob) and size, quickly compute just the tip hash
 // works in local Node testing and a browser page with Uppy, but not in Lambda Node! (where we can only get a stream)
-export async function hashFile({file, size, protocol = hashProtocol}) {
+export async function hashFile({file, size, protocol = hash_protocol}) {
 	if (!(file && size > 0 && file.size == size)) throw new Error(`not a file of ${size} bytes: ${file}`) // file is a JavaScript File object, which extends Blob
 
 	// based on the file size, pick stripes at the start, middle, and end for us to hash quickly
@@ -1346,7 +1346,7 @@ export async function hashFile({file, size, protocol = hashProtocol}) {
 // update answers a promise, since the pieces go through web crypto; awaiting each keeps a fast producer from piling up pieces not yet hashed, and each update waits for the one before, so pieces hash in order even when a caller doesn't
 // a piece is read when its turn comes, so leave its bytes as they are until its update answers
 // update never fails; digest refuses, by throwing, when the pieces didn't add up to the size, since that's a fact about the data that came in rather than a bug; and digest doesn't finish it, as with Sha256
-export function FujiHasher({size, protocol = hashProtocol}) {
+export function FujiHasher({size, protocol = hash_protocol}) {
 	if (!(Number.isSafeInteger(size) && size > 0)) throw new Error(`not a size to hash: ${size}`) // an empty file has no fuji hash; both measures need a size of at least one byte
 
 	let measurePieces = hashMeasure({file: size, unit: protocol.pieces.size}) // measurements for the piece hash
@@ -1448,7 +1448,7 @@ export function FujiHasher({size, protocol = hashProtocol}) {
 export async function hashStream({
 	stream,
 	size,
-	protocol = hashProtocol,
+	protocol = hash_protocol,
 	onProgress,
 	signal,
 }) {
@@ -1545,20 +1545,20 @@ export function checkOutlineName(s) {
 	return s
 }
 // the limits a reader holds an outline to unless a caller passes others: ceilings far past any outline's intended use, and far below what a system can bear, so a reader taking bytes or text from a peer it doesn't trust is safe as it comes, and a caller with a use of its own sets its own
-export const outlineLimits = /*#__PURE__*/ Object.freeze({
+export const outline_limits = /*#__PURE__*/ Object.freeze({
 	size: 4194304, // 4 * Size.mb, the most bytes a reader takes, of binary, or of text as UTF-8
 	depth: 256, // the most levels of contents below the root, which alone is depth 0
 	nameSize: 2048, // 2 * Size.kb, the most bytes in any one name
 })
-// the limits a reader is handed, each one the caller left out taken from outlineLimits, and each checked to be a count
+// the limits a reader is handed, each one the caller left out taken from outline_limits, and each checked to be a count
 function _outlineLimitsFrom(limits) {
-	let l = {...outlineLimits, ...limits}
+	let l = {...outline_limits, ...limits}
 	_checkCount(l.size)
 	_checkCount(l.depth)
 	_checkCount(l.nameSize)
 	return l
 }
-const _spanCap = 0x0fffffff // 268,435,455, the most a span of 4 bytes can say, and so the most bytes in any one name, value, or contents
+const span_cap = 0x0fffffff // 268,435,455, the most a span of 4 bytes can say, and so the most bytes in any one name, value, or contents
 let _emptyValue // the empty Data an outline holds when it's made or cleared without a value, made on first use, so a program that never makes an outline never makes it
 // the value of an outline made or cleared without one: a Data of no bytes, the same one for all of them; a reader can give an outline an empty Data of its own, which is no value just the same
 function _noValue() {
@@ -1702,7 +1702,7 @@ function _outlineToText(o) {
 	})
 	return s
 }
-// parse a text outline into its object form, within outlineLimits, or within limits a caller passes, any it leaves out keeping their default
+// parse a text outline into its object form, within outline_limits, or within limits a caller passes, any it leaves out keeping their default
 export function textToOutline(s, limits) {
 	checkString(s)
 	let {size, depth, nameSize} = _outlineLimitsFrom(limits)
@@ -1821,8 +1821,8 @@ function _outlineMeasure(o) {
 			let nameBytes = x.name().length // names are [a-z0-9], so string length equals utf-8 byte count
 			let valueBytes = x.value().size()
 			let contentsBytes = measured[depth] // every outline in x's contents has been measured, since the walk leaves x after them
-			if (nameBytes > _spanCap || valueBytes > _spanCap || contentsBytes > _spanCap) {
-				throw new Error(`an outline with a name, a value, or contents past the span's cap of ${_spanCap} bytes`)
+			if (nameBytes > span_cap || valueBytes > span_cap || contentsBytes > span_cap) {
+				throw new Error(`an outline with a name, a value, or contents past the span's cap of ${span_cap} bytes`)
 			}
 			contentsSizes.set(x, contentsBytes)
 			let size = _spanEncode(nameBytes).length +
@@ -1837,7 +1837,7 @@ function _outlineMeasure(o) {
 	)
 	return {contentsSizes, total}
 }
-// parse binary data into an outline object, within outlineLimits, or within limits a caller passes, any it leaves out keeping their default
+// parse binary data into an outline object, within outline_limits, or within limits a caller passes, any it leaves out keeping their default
 export function dataToOutline(d, limits) {
 	let a = _checkData(d).array()
 	let {size, depth, nameSize} = _outlineLimitsFrom(limits)
@@ -2002,7 +2002,7 @@ function _outlineCompareHere(o1, o2) {
 /*
 Span: a variable-length integer encoding for size prefixes in the binary format. Each byte contributes 7 bits of value; the high bit is 1 to continue, 0 to stop. Least-significant byte first (little-endian), matching LEB128 (WebAssembly, DWARF debug info) and Protocol Buffers' varint. Capped at 4 bytes (28 bits), giving a maximum value of 268,435,455 — about 256 MB. Outlines are designed to be small packets, not bulk storage, so this ceiling is generous. An Outline that approaches this size is almost certainly a misuse.
 
-An outline's name, its value, and its contents each come after a span of their size, the root's included, so the cap holds each of them to about 256 MB: the writer refuses an outline with a name, a value, or contents past it, and no span can tell the reader to expect more, though the root's three together can come to about three times that. That cap is the format's own, and it's more than a program should take from a peer it doesn't trust. An outline takes as few as 3 bytes in its binary form and about a hundred in memory, so reading bytes can take some 30 times their size, and in Node, running out of memory ends the process rather than throwing. So both readers hold what they read to limits, the defaults in outlineLimits: 4 MiB in all, 256 levels below the root, and 2 KiB for any one name. They're ceilings far past any outline's intended use, and far below what a system can bear, so reading from a peer you don't trust is safe as it comes, and a program whose outlines run larger passes limits of its own, like dataToOutline(d, {size: 64 * Size.mb}). Each limit refuses as early as it can: the size before reading anything, a name at its span before reading it, and depth the moment the reader goes one level past it. Whatever the limits, a reader still refuses an outline its writer couldn't write.
+An outline's name, its value, and its contents each come after a span of their size, the root's included, so the cap holds each of them to about 256 MB: the writer refuses an outline with a name, a value, or contents past it, and no span can tell the reader to expect more, though the root's three together can come to about three times that. That cap is the format's own, and it's more than a program should take from a peer it doesn't trust. An outline takes as few as 3 bytes in its binary form and about a hundred in memory, so reading bytes can take some 30 times their size, and in Node, running out of memory ends the process rather than throwing. So both readers hold what they read to limits, the defaults in outline_limits: 4 MiB in all, 256 levels below the root, and 2 KiB for any one name. They're ceilings far past any outline's intended use, and far below what a system can bear, so reading from a peer you don't trust is safe as it comes, and a program whose outlines run larger passes limits of its own, like dataToOutline(d, {size: 64 * Size.mb}). Each limit refuses as early as it can: the size before reading anything, a name at its span before reading it, and depth the moment the reader goes one level past it. Whatever the limits, a reader still refuses an outline its writer couldn't write.
 */
 // a size as a span, a Data of 1 to 4 bytes, the way an outline's binary form writes each size
 export function spanEncode(n) {
@@ -2140,7 +2140,7 @@ function _quotedBytes(s) {
 // |_|  \__,_|_| |_|\__,_|\___/|_| |_| |_|
 //
 
-const randomRange = 2 ** 53 // How many different values 53 random bits can hold, the most a number carries exactly.
+const random_range = 2 ** 53 // How many different values 53 random bits can hold, the most a number carries exactly.
 
 // Return a random integer between and including the given minimum and maximum.
 // Pass 0 and 1 to flip a coin, 1 and 6 to roll a dice, and so on.
@@ -2150,7 +2150,7 @@ export function randomBetween(minimum, maximum) {
 	checkInt(maximum)
 	let range = maximum - minimum + 1 // How many different answers there are.
 	if (!isInt1(range)) throw new Error(`not a range: ${minimum} to ${maximum}`) // A maximum below the minimum, or a range too wide to count exactly.
-	let limit = Math.floor(randomRange / range) * range // The draws below this divide evenly among the answers; one at or past it would favor the low ones, so draw again.
+	let limit = Math.floor(random_range / range) * range // The draws below this divide evenly among the answers; one at or past it would favor the low ones, so draw again.
 	while (true) {
 		let a32 = crypto.getRandomValues(new Uint32Array(2)) // Two 32-bit unsigned integers, filled with cryptographically secure random bits.
 		let r = (a32[0] % 0x200000) * 0x100000000 + a32[1] // 53 of those bits as one number: 21 from the first, above all 32 of the second.
@@ -2165,12 +2165,12 @@ export function randomBetween(minimum, maximum) {
 //  \___\___/ \__,_|\___|
 //
 
-export const prefixAlphabet = 'ABCDEFHJKMNPQRTUVWXYZ' // 21 letters that don't look like numbers, omitting gG~9, iI~1, lL~1, oO~0, sS~5.
+export const prefix_alphabet = 'ABCDEFHJKMNPQRTUVWXYZ' // 21 letters that don't look like numbers, omitting gG~9, iI~1, lL~1, oO~0, sS~5.
 // Single letter from alphabet.
 function _prefix1(data, alphabet) {
 	let u = _uint32(data.array(), 0)
 	let letters = Array.from(alphabet) // A letter is a character, whatever its size in code units.
-	return letters[u % letters.length] // 2^32 mod 21 = 4, so 4 of 21 letters are ~0.0000005% more likely (for prefixAlphabet).
+	return letters[u % letters.length] // 2^32 mod 21 = 4, so 4 of 21 letters are ~0.0000005% more likely (for prefix_alphabet).
 }
 // One letter and one digit like "a2", 260 unique values, 50% collision after ~19 hashes.
 function _prefix2(data) {
@@ -2259,24 +2259,24 @@ export function checkSameText(s1, s2) {
 // | .__/ \__,_|___/___/ \_/\_/ \___/|_|  \__,_|
 // |_|
 
-const passwordPoolLower = 26 // How many characters a password could be drawing from if it has any lowercase letter.
-const passwordPoolUpper = 26 // Any uppercase letter.
-const passwordPoolNumerals = 10 // Any numeral.
-const passwordPoolOther = 12 // Anything else; we assume a dozen different likely "special characters" like ~!@#$...
+const password_pool_lower = 26 // How many characters a password could be drawing from if it has any lowercase letter.
+const password_pool_upper = 26 // Any uppercase letter.
+const password_pool_numerals = 10 // Any numeral.
+const password_pool_other = 12 // Anything else; we assume a dozen different likely "special characters" like ~!@#$...
 
 // Roughly how many bits of strength a password has, from the variety of its characters and its length; the caller decides how many is enough.
 export function passwordBits(s) {
 	checkString(s)
-	let lower = /[a-z]/.test(s) ? passwordPoolLower : 0
-	let upper = /[A-Z]/.test(s) ? passwordPoolUpper : 0
-	let numerals = /[0-9]/.test(s) ? passwordPoolNumerals : 0
-	let other = /[^a-zA-Z0-9]/.test(s) ? passwordPoolOther : 0
+	let lower = /[a-z]/.test(s) ? password_pool_lower : 0
+	let upper = /[A-Z]/.test(s) ? password_pool_upper : 0
+	let numerals = /[0-9]/.test(s) ? password_pool_numerals : 0
+	let other = /[^a-zA-Z0-9]/.test(s) ? password_pool_other : 0
 	let pool = lower + upper + numerals + other // Add up the pools this password draws from.
 	return Math.floor(s.length * Math.log2(pool || 1)) // Each character could be any in the pool; total possibilities is pool^length; log2 of that gives bits, rounded down to a whole number. Length is in UTF-16 code units in every edition, so a character outside the basic plane counts as two.
 }
 
-const passwordSaltSize = 16 // PBKDF2 uses 16 bytes of salt.
-const passwordHashSize = 32 // And produces 32 byte values (same as hashSize).
+const password_salt_size = 16 // PBKDF2 uses 16 bytes of salt.
+const password_hash_size = 32 // And produces 32 byte values (same as hash_size).
 
 // Hash a password for keeping, with PBKDF2 over SHA-256 for the given number of iterations and 16 bytes of salt; answers a Data of 32 bytes.
 export async function passwordHash({passwordText, iterations, saltData}) {
@@ -2284,7 +2284,7 @@ export async function passwordHash({passwordText, iterations, saltData}) {
 	if (trim(passwordText) == '') throw new Error('blank password') // So refuse only a password with nothing in it, and keep it out of the error.
 	checkInt1(iterations)
 	if (iterations > 0xffffffff) throw new Error(`too many iterations: ${iterations}`) // PBKDF2 counts its iterations in 32 bits.
-	if (_checkData(saltData).size() != passwordSaltSize) throw new Error(`salt of ${saltData.size()} bytes`)
+	if (_checkData(saltData).size() != password_salt_size) throw new Error(`salt of ${saltData.size()} bytes`)
 	// (1) Data uses normalization Form C, canonical composition so if a returning user enters the same characters with a different composition, the bytes in d1 will still match.
 	// (2) SHA256 the cleartext password bytes once so the message data we give to PBKDF2 is always the same length; both good form and necessary for a speed measurement made on one password to apply to another.
 	// (3) And then, run d2 through all the PBKDF2 iterations.
@@ -2308,7 +2308,7 @@ async function _pbkdf2({iterations, saltData, messageData}) {
 	let derived = await crypto.subtle.deriveBits(
 		{name: 'PBKDF2', salt: saltData.array(), iterations, hash: 'SHA-256'},
 		materia,
-		8 * passwordHashSize, // 256 bits.
+		8 * password_hash_size, // 256 bits.
 	)
 	return Data({buffer: derived})
 }
@@ -2320,8 +2320,8 @@ async function _pbkdf2({iterations, saltData, messageData}) {
 // |___/\__, |_| |_| |_|_| |_| |_|\___|\__|_|  |_|\___|
 //      |___/
 
-const symmetricStrength = 256 // 256-bit AES, only slightly slower than 128, and the strongest ever.
-const symmetricVectorSize = 12 // 12 byte initialization vector for AES-GCM, random for each encryption and kept plain with the ciphertext.
+const symmetric_strength = 256 // 256-bit AES, only slightly slower than 128, and the strongest ever.
+const symmetric_vector_size = 12 // 12 byte initialization vector for AES-GCM, random for each encryption and kept plain with the ciphertext.
 
 // Make a new key for encryptData and decryptData, 32 random bytes in a Data.
 export async function symmetricMakeKey() {
@@ -2343,7 +2343,7 @@ export async function decryptData(keyData, cipherData) {
 }
 
 async function _symmetricCreateKey() {
-	return await crypto.subtle.generateKey({name: 'AES-GCM', length: symmetricStrength}, true, ['encrypt', 'decrypt'])
+	return await crypto.subtle.generateKey({name: 'AES-GCM', length: symmetric_strength}, true, ['encrypt', 'decrypt'])
 }
 // Do this once per application instance launch. The length is 64 base16 characters.
 async function _symmetricExportKey(key) {
@@ -2353,10 +2353,10 @@ async function _symmetricExportKey(key) {
 async function _symmetricImportKey(keyData) {
 	let a = _checkData(keyData).array()
 	let uses = ['encrypt', 'decrypt']
-	return await crypto.subtle.importKey('raw', a, {name: 'AES-GCM', length: symmetricStrength}, true, uses)
+	return await crypto.subtle.importKey('raw', a, {name: 'AES-GCM', length: symmetric_strength}, true, uses)
 }
 async function _symmetricEncrypt(key, plainData) {
-	let vector = Data({random: symmetricVectorSize}) // Every encrypt operation has its own initialization vector of 12 secure random bytes.
+	let vector = Data({random: symmetric_vector_size}) // Every encrypt operation has its own initialization vector of 12 secure random bytes.
 	let plain = _checkData(plainData).array()
 	let cipher = Data({buffer: await crypto.subtle.encrypt({name: 'AES-GCM', iv: vector.array()}, key, plain)})
 	let storeBin = Bin(vector.size() + cipher.size())
@@ -2366,8 +2366,8 @@ async function _symmetricEncrypt(key, plainData) {
 }
 // Stored data that is initialization vector followed by cipher bytes.
 async function _symmetricDecrypt(key, storeData) {
-	let vector = _checkData(storeData).clipView(0, symmetricVectorSize) // Unpack.
-	let cipher = storeData.clipView(symmetricVectorSize, storeData.size())
+	let vector = _checkData(storeData).clipView(0, symmetric_vector_size) // Unpack.
+	let cipher = storeData.clipView(symmetric_vector_size, storeData.size())
 	return Data({buffer: await crypto.subtle.decrypt({name: 'AES-GCM', iv: vector.array()}, key, cipher.array())})
 }
 
@@ -2429,11 +2429,11 @@ A key is plain bytes in a Data, the numbers themselves, so it means the same thi
 
 ECDSA and ECDH both use the P-256 curve (~128 bits of security) and SHA-256, and compose with the AES-256-GCM symmetric encryption above (encryptData/decryptData) for the sign-then-encrypt pattern.
 */
-const curveNumberSize = 32 // Each number in a P-256 key or signature is 32 bytes, the 256 bits the curve is named for.
-const curvePointFull = 4 // The byte that starts a public key, saying the point's x and y both follow in full.
-const curvePublicSize = 1 + 2 * curveNumberSize // 65 bytes: a public key is that starting byte, then x, then y.
-const curvePrivateSize = curvePublicSize + curveNumberSize // 97 bytes: a private key is its own public key, then its secret number.
-const curveSignatureSize = 2 * curveNumberSize // 64 bytes: a signature is two numbers, r and then s.
+const curve_number_size = 32 // Each number in a P-256 key or signature is 32 bytes, the 256 bits the curve is named for.
+const curve_point_full = 4 // The byte that starts a public key, saying the point's x and y both follow in full.
+const curve_public_size = 1 + 2 * curve_number_size // 65 bytes: a public key is that starting byte, then x, then y.
+const curve_private_size = curve_public_size + curve_number_size // 97 bytes: a private key is its own public key, then its secret number.
+const curve_signature_size = 2 * curve_number_size // 64 bytes: a signature is two numbers, r and then s.
 
 // A new ECDSA P-256 pair for signing.
 export async function curveMakeSigningKeys() {
@@ -2454,14 +2454,14 @@ export async function curveVerify(key, signatureData, messageData) {
 	let publicKey = await _curveImportPublic(key, 'ECDSA', ['verify'])
 	let signature = _checkData(signatureData).array()
 	let message = _checkData(messageData).array()
-	if (signature.length != curveSignatureSize) return false // Not the two numbers a signature is, so not a signature of anything.
+	if (signature.length != curve_signature_size) return false // Not the two numbers a signature is, so not a signature of anything.
 	return await crypto.subtle.verify({name: 'ECDSA', hash: {name: 'SHA-256'}}, publicKey, signature, message)
 }
 // Derive a shared 32 byte secret from my private key and their public key.
 export async function curveDerive(myPrivateKey, theirPublicKey) {
 	let myPrivate = await _curveImportPrivate(myPrivateKey, 'ECDH', ['deriveBits'])
 	let theirPublic = await _curveImportPublic(theirPublicKey, 'ECDH', [])
-	let bits = await crypto.subtle.deriveBits({name: 'ECDH', public: theirPublic}, myPrivate, 8 * curveNumberSize) // The x of the point both sides arrive at, all 256 bits of it.
+	let bits = await crypto.subtle.deriveBits({name: 'ECDH', public: theirPublic}, myPrivate, 8 * curve_number_size) // The x of the point both sides arrive at, all 256 bits of it.
 	return Data({buffer: await crypto.subtle.digest('SHA-256', bits)}) // Hash the raw x-coordinate to remove bias and produce a uniform key.
 }
 // Make a new pair of keys, returns {publicKey, privateKey}, each as bytes in a Data.
@@ -2469,28 +2469,30 @@ async function _curveMakeKeys(name, uses) {
 	let keys = await crypto.subtle.generateKey({name, namedCurve: 'P-256'}, true, uses)
 	let publicKey = Data({buffer: await crypto.subtle.exportKey('raw', keys.publicKey)}) // The platform's raw form of a public key is exactly our 65 bytes.
 	let j = await crypto.subtle.exportKey('jwk', keys.privateKey) // But it has no raw form for a private key, and hands out the secret number only inside a jwk.
-	let b = Bin(curvePrivateSize)
+	let b = Bin(curve_private_size)
 	b.add(publicKey)
 	b.add(_base64urlToData(j.d)) // The public key, then the secret number.
 	return {publicKey, privateKey: b.data()}
 }
 // Hand a public key's bytes to the platform.
 async function _curveImportPublic(key, name, uses) {
-	if (_checkData(key).size() != curvePublicSize || key.get(0) != curvePointFull) {
+	if (_checkData(key).size() != curve_public_size || key.get(0) != curve_point_full) {
 		throw new Error(`not a public key: ${key.base16()}`) // The one form we take: the right size, starting with the byte 4.
 	}
 	return await crypto.subtle.importKey('raw', key.array(), {name, namedCurve: 'P-256'}, false, uses)
 }
 // Hand a private key's bytes to the platform, which takes one only as a jwk object.
 async function _curveImportPrivate(key, name, uses) {
-	let n = curveNumberSize
-	if (_checkData(key).size() != curvePrivateSize || key.get(0) != curvePointFull) throw new Error('not a private key') // The right size, starting with a public key; and nothing of the key in the error.
+	let n = curve_number_size
+	if (_checkData(key).size() != curve_private_size || key.get(0) != curve_point_full) {
+		throw new Error('not a private key') // The right size, starting with a public key; and nothing of the key in the error.
+	}
 	let jwk = {
 		kty: 'EC',
 		crv: 'P-256',
 		x: _dataToBase64url(key.clipView(1, 1 + n)), // Past the byte that starts the public key.
 		y: _dataToBase64url(key.clipView(1 + n, 1 + n + n)),
-		d: _dataToBase64url(key.clipView(curvePublicSize, curvePrivateSize)), // The secret number, after the public key.
+		d: _dataToBase64url(key.clipView(curve_public_size, curve_private_size)), // The secret number, after the public key.
 	}
 	return await crypto.subtle.importKey('jwk', jwk, {name, namedCurve: 'P-256'}, false, uses) // The platform refuses a secret number that doesn't produce the point beside it.
 }
@@ -2518,11 +2520,11 @@ But there's an app for that: npm otpauth is popular and works in a web worker, b
 
 Also, about backup codes: Many TOTP implementations at the user level include setting backup codes, but they're not part of the standard, and we're going to use other credentials as multiple factors for account recovery instead.
 */
-export const totpConstants = /*#__PURE__*/ Object.freeze({
+export const totp_constants = /*#__PURE__*/ Object.freeze({
 	// About the totp standard and our typical use of it.
-	secretSize: 20, // 20 bytes = 160 bits is standard and secure; longer would make the QR code denser.
+	secret_size: 20, // 20 bytes = 160 bits is standard and secure; longer would make the QR code denser.
 	algorithm: 'SHA1', // SHA1-HMAC is what authenticator apps expect.
-	codeLength: 6, // 6 digit codes, what users are used to.
+	code_length: 6, // 6 digit codes, what users are used to.
 	period: 30, // 30 second refresh, also what users are used to.
 	window: 1, // Permit codes from the previous and next 1 time periods to work with clock synchronization and user delay.
 })
@@ -2539,7 +2541,7 @@ export function checkTotpSecret(s) {
 }
 // True if code is a string of 6 numerals that can start 0 like "012345"; never throws.
 export function isTotpCode(code) {
-	return isNumerals(code, totpConstants.codeLength)
+	return isNumerals(code, totp_constants.code_length)
 }
 // A guard: pass a totp code through, or throw.
 export function checkTotpCode(code) {
@@ -2553,17 +2555,17 @@ export async function totpEnroll({brand, account, secret, label}) {
 	checkText(brand)
 	checkText(account)
 
-	if (!secret) secret = Data({random: totpConstants.secretSize}) // Generate a new secret, or given one from step 1 or for testing.
-	if (_checkData(secret).size() != totpConstants.secretSize) throw new Error('not a totp secret')
+	if (!secret) secret = Data({random: totp_constants.secret_size}) // Generate a new secret, or given one from step 1 or for testing.
+	if (_checkData(secret).size() != totp_constants.secret_size) throw new Error('not a totp secret')
 	let identifier = await totpIdentifier({secret})
 	if (label) account += ` [${identifier}]` // Like "a2" to identify, but not help reveal, the secret.
 
 	let path = encodeURIComponent(brand + ':' + account) // Uri must contain path, should be site:user (colon without space).
 	let parameters = new URLSearchParams({
 		secret: secret.base32(),
-		algorithm: totpConstants.algorithm,
-		digits: totpConstants.codeLength.toString(),
-		period: totpConstants.period.toString(),
+		algorithm: totp_constants.algorithm,
+		digits: totp_constants.code_length.toString(),
+		period: totp_constants.period.toString(),
 		issuer: brand, // Site brand name like "example.com" should be in path before colon above, and also here in params.
 	})
 	return {
@@ -2582,25 +2584,25 @@ export async function totpIdentifier({secret}) {
 export async function totpValidate({secret, code, now}) {
 	checkTick(now)
 	if (!isTotpCode(code)) return false // A code that isn't six numerals in a string is just wrong.
-	for (let i = -totpConstants.window; i <= totpConstants.window; i++) {
+	for (let i = -totp_constants.window; i <= totp_constants.window; i++) {
 		// Our window is 1, so we'll loop 3 times.
-		let t = now + i * totpConstants.period * Time.second
+		let t = now + i * totp_constants.period * Time.second
 		if (t < 0) continue // In the first seconds of 1970 there's no period before this one.
 		let correct = await totpGenerate({secret, now: t})
 		if (code == correct) return true
 	}
 	return false // No match found.
 }
-const totpCounterSize = 8 // The standard hashes the count of periods as an 8 byte number.
-const totpCounterOffset = 4 // And the count's low 32 bits sit in the last 4 of those bytes.
+const totp_counter_size = 8 // The standard hashes the count of periods as an 8 byte number.
+const totp_counter_offset = 4 // And the count's low 32 bits sit in the last 4 of those bytes.
 // Generate the same code the authenticator app does.
 export async function totpGenerate({secret, now}) {
 	// Counter: given a number of milliseconds since the start of 1970, generate the 8 bytes to hash.
-	let period = Math.floor(checkTick(now) / (totpConstants.period * Time.second))
-	let counter = new Uint8Array(totpCounterSize)
+	let period = Math.floor(checkTick(now) / (totp_constants.period * Time.second))
+	let counter = new Uint8Array(totp_counter_size)
 	let view = new DataView(counter.buffer)
 	view.setUint32(0, Math.floor(period / 0x100000000), false) // The high 4 bytes, which stay zero until the year 6053.
-	view.setUint32(totpCounterOffset, period % 0x100000000, false) // Store in last 4 bytes, big-endian.
+	view.setUint32(totp_counter_offset, period % 0x100000000, false) // Store in last 4 bytes, big-endian.
 	let array = (await hmacSha1(secret, Data({array: counter}))).array()
 
 	// Truncate: turn the hmac signature into the short code of numerals.
@@ -2609,8 +2611,8 @@ export async function totpGenerate({secret, now}) {
 		((array[offset + 1] & 0xff) << 16) | // Keep all bits, shift 16.
 		((array[offset + 2] & 0xff) << 8) | // Keep all bits, shift 8.
 		(array[offset + 3] & 0xff)) % // Keep all bits, no shift.
-		Math.pow(10, totpConstants.codeLength) // Modulo by 10^codeLength to get final code.
-	return code.toString().padStart(totpConstants.codeLength, '0') // Convert to string with leading zeros.
+		Math.pow(10, totp_constants.code_length) // Modulo by 10^code_length to get final code.
+	return code.toString().padStart(totp_constants.code_length, '0') // Convert to string with leading zeros.
 }
 
 //  _               _                   _
@@ -2633,21 +2635,21 @@ All the puzzles in a ticket share one header, the settings they were mined to, a
 
 What this does not do is tell a person from a machine. Code written for the purpose hashes far faster than a page can. Hash cash puts a price on bulk abuse; it doesn't stop a determined attacker.
 */
-const hashCashPepper = 'Fuji' // Prevent 🌈 table attacks.
-const hashCashSize = 16 // Bytes of random nonce the page makes up, so no two tickets are alike.
-const hashCashDifficulty = 14 // Leading 0 bits the hash of each puzzle must start with; one more doubles the work.
-const hashCashQuantity = 20 // Puzzles in a ticket; more makes the time to mine one steadier, and the ticket longer.
-const hashCashExpiration = Time.minute // How far the time in a ticket may be from the server's clock, either way; room for the mining, a slow device, and a page clock that's off.
-const hashCashHeaderParts = 5 // The pepper, nonce, time, difficulty, and quantity that start a ticket, before its solutions.
-const hashCashTriesPerBreath = 10_000 // How many tries the page makes before it pauses to let the browser's main thread breathe.
+const hash_cash_pepper = 'Fuji' // Prevent 🌈 table attacks.
+const hash_cash_nonce_size = 16 // Bytes of random nonce the page makes up, so no two tickets are alike.
+const hash_cash_difficulty = 14 // Leading 0 bits the hash of each puzzle must start with; one more doubles the work.
+const hash_cash_quantity = 20 // Puzzles in a ticket; more makes the time to mine one steadier, and the ticket longer.
+const hash_cash_expiration = Time.minute // How far the time in a ticket may be from the server's clock, either way; room for the mining, a slow device, and a page clock that's off.
+const hash_cash_header_parts = 5 // The pepper, nonce, time, difficulty, and quantity that start a ticket, before its solutions.
+const hash_cash_tries_per_breath = 10_000 // How many tries the page makes before it pauses to let the browser's main thread breathe.
 
 // The page takes time to mine a valid ticket for the server, to the server's stated requirements and with a recent timestamp now.
 export async function hashCashMine({
 	now,
-	pepper = hashCashPepper,
-	size = hashCashSize,
-	difficulty = hashCashDifficulty,
-	quantity = hashCashQuantity,
+	pepper = hash_cash_pepper,
+	size = hash_cash_nonce_size,
+	difficulty = hash_cash_difficulty,
+	quantity = hash_cash_quantity,
 }) {
 	let nonce = Data({random: size}) // Page quickly makes its own challenge...
 	let began = Date.now() // Keep track of how long this takes us.
@@ -2670,7 +2672,7 @@ export async function hashCashSolve({pepper, nonce, now, difficulty, quantity}) 
 		while (!(await _hashCashWins({header, puzzle, solution, difficulty}))) {
 			solution++ // Try again.
 			tries++
-			if (tries % hashCashTriesPerBreath == 0) await new Promise(resolve => setTimeout(resolve, 0))
+			if (tries % hash_cash_tries_per_breath == 0) await new Promise(resolve => setTimeout(resolve, 0))
 		}
 		solutions.push(solution)
 	}
@@ -2687,16 +2689,16 @@ export async function hashCashValidate({
 	ticket,
 	now,
 	spent,
-	pepper = hashCashPepper,
-	size = hashCashSize,
-	difficulty = hashCashDifficulty,
-	quantity = hashCashQuantity,
-	expiration = hashCashExpiration,
+	pepper = hash_cash_pepper,
+	size = hash_cash_nonce_size,
+	difficulty = hash_cash_difficulty,
+	quantity = hash_cash_quantity,
+	expiration = hash_cash_expiration,
 }) {
 	checkInt1(now)
 	checkInt0(expiration) // Without these two, a missing time would compare as never expired.
 	let parts = checkString(ticket).split('.')
-	if (parts.length != hashCashHeaderParts + quantity) return false // The header, then one solution for each puzzle we asked for.
+	if (parts.length != hash_cash_header_parts + quantity) return false // The header, then one solution for each puzzle we asked for.
 	let [pepperText, nonceText, birthdayText, difficultyText, quantityText] = parts
 
 	// Pepper, difficulty, and quantity must be present and correct to our specification.
@@ -2714,9 +2716,9 @@ export async function hashCashValidate({
 	if (birthday < now - expiration || birthday > now + expiration) return false // Now from trusted server clock.
 
 	// And every solution must be winning.
-	let header = parts.slice(0, hashCashHeaderParts).join('.')
+	let header = parts.slice(0, hash_cash_header_parts).join('.')
 	for (let puzzle = 0; puzzle < quantity; puzzle++) {
-		let solution = textToInt(parts[hashCashHeaderParts + puzzle])
+		let solution = textToInt(parts[hash_cash_header_parts + puzzle])
 		if (!(await _hashCashWins({header, puzzle, solution, difficulty}))) return false
 	}
 	spent.add(nonceText) // Put the used nonce in the box 🎟️ only now, so a page can't spam the box with tickets that aren't valid.

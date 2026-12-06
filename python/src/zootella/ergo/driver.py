@@ -120,7 +120,7 @@ from zootella.ergo import (
     trim,
 )
 
-functions = {
+_DISPATCH_TABLE = {
     "isInt": is_int,
     "checkInt": check_int,
     "isInt0": is_int0,
@@ -169,10 +169,10 @@ functions = {
     "textToTick": text_to_tick,
     "tickToIso": tick_to_iso,
     "isoToTick": iso_to_tick,
-    "monthNames": list(MONTH_NAMES),  # a list, as json carries it
-    "dayNames": list(DAY_NAMES),
+    "month_names": list(MONTH_NAMES),  # a list, as json carries it
+    "day_names": list(DAY_NAMES),
     "sayTick": say_tick,
-    "tagLength": TAG_LENGTH,
+    "tag_length": TAG_LENGTH,
     "Tag": tag,
     "isTag": is_tag,
     "checkTag": check_tag,
@@ -180,8 +180,8 @@ functions = {
     "sha256": sha256,
     "blake3": blake3,
     "hashText": hash_text,
-    "hashSize": HASH_SIZE,
-    "hashLength": HASH_LENGTH,
+    "hash_size": HASH_SIZE,
+    "hash_length": HASH_LENGTH,
     "isHash": is_hash,
     "checkHash": check_hash,
     # the protocol's names for things that keep state, each answering in one call, so a vector pins them without the harness keeping an object between calls
@@ -193,10 +193,10 @@ functions = {
     "intToBase62": int_to_base62,
     "base62ToInt": base62_to_int,
     "mulberryData": mulberry_data,
-    "hashProtocol.pieces.title": HASH_PROTOCOL.pieces.title,
-    "hashProtocol.pieces.size": HASH_PROTOCOL.pieces.size,
-    "hashProtocol.tips.title": HASH_PROTOCOL.tips.title,
-    "hashProtocol.tips.size": HASH_PROTOCOL.tips.size,
+    "hash_protocol.pieces.title": HASH_PROTOCOL.pieces.title,
+    "hash_protocol.pieces.size": HASH_PROTOCOL.pieces.size,
+    "hash_protocol.tips.title": HASH_PROTOCOL.tips.title,
+    "hash_protocol.tips.size": HASH_PROTOCOL.tips.size,
     "hashMeasure": lambda measure: _measured(
         hash_measure(measure["file"], measure["unit"])
     ),
@@ -219,16 +219,16 @@ functions = {
     "checkOutlineName": check_outline_name,
     "Outline": lambda o, method, *args: _outline_method(o, method, args),
     "textToOutline": lambda s, limits=None: text_to_outline(s, _outline_limits(limits)),
-    "outlineLimits.size": OUTLINE_LIMITS.size,
-    "outlineLimits.depth": OUTLINE_LIMITS.depth,
-    "outlineLimits.nameSize": OUTLINE_LIMITS.name_size,
+    "outline_limits.size": OUTLINE_LIMITS.size,
+    "outline_limits.depth": OUTLINE_LIMITS.depth,
+    "outline_limits.nameSize": OUTLINE_LIMITS.name_size,
     "dataToOutline": lambda d, limits=None: data_to_outline(d, _outline_limits(limits)),
     "spanEncode": span_encode,
     "spanDecode": lambda data, offset: _span_answer(span_decode(data, offset)),
     "dataToQuoted": data_to_quoted,
     "quotedToData": quoted_to_data,
     "randomBetween": random_between,
-    "prefixAlphabet": PREFIX_ALPHABET,
+    "prefix_alphabet": PREFIX_ALPHABET,
     "otpPrefix": otp_prefix,
     "otpGenerate": otp_generate,
     "sameText": same_text,
@@ -246,11 +246,11 @@ functions = {
     "curveSign": curve_sign,
     "curveVerify": curve_verify,
     "curveDerive": curve_derive,
-    "totpConstants.secretSize": TotpConstants.SECRET_SIZE,
-    "totpConstants.algorithm": TotpConstants.ALGORITHM,
-    "totpConstants.codeLength": TotpConstants.CODE_LENGTH,
-    "totpConstants.period": TotpConstants.PERIOD,
-    "totpConstants.window": TotpConstants.WINDOW,
+    "totp_constants.secret_size": TotpConstants.SECRET_SIZE,
+    "totp_constants.algorithm": TotpConstants.ALGORITHM,
+    "totp_constants.code_length": TotpConstants.CODE_LENGTH,
+    "totp_constants.period": TotpConstants.PERIOD,
+    "totp_constants.window": TotpConstants.WINDOW,
     "isTotpSecret": is_totp_secret,
     "checkTotpSecret": check_totp_secret,
     "isTotpCode": is_totp_code,
@@ -343,13 +343,13 @@ def _fed(h: SHA1 | SHA256 | BLAKE3, pieces: list[Data]) -> Data:
 
 
 # the protocol spells a method the way the javascript edition does
-_method_names = {"clipView": "clip_view", "clipCopy": "clip_copy"}
+_METHOD_NAMES = {"clipView": "clip_view", "clipCopy": "clip_copy"}
 
 
 def _data_method(form: Data | dict, method: str, args: tuple) -> object:
     """A Data takes the form to make it from, then the name of a method and that method's arguments, like [{"text": "ABC"}, "base16"]; tagged bytes arrive already a Data, and any other form, like {"text": ...}, makes one here."""
     d = form if isinstance(form, Data) else Data(**form)
-    return getattr(d, _method_names.get(method, method))(*args)
+    return getattr(d, _METHOD_NAMES.get(method, method))(*args)
 
 
 def _bin_method(capacity: int, items: list, method: str) -> object:
@@ -437,9 +437,9 @@ def _to_protocol(v: object) -> object:
 
 def call(name: str, args: list) -> object:
     """Run the named function with json-decoded arguments; a constant is a function with no arguments."""
-    if name not in functions:
+    if name not in _DISPATCH_TABLE:
         raise KeyError(f"unknown function: {name}")
-    f = functions[name]
+    f = _DISPATCH_TABLE[name]
     args = [_from_protocol(a) for a in args]
     return _to_protocol(f(*args) if callable(f) else f)
 

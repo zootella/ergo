@@ -29,12 +29,12 @@ import {
 	isoToTick,
 	isTick,
 	sayTick,
-	monthNames,
-	dayNames,
+	month_names,
+	day_names,
 	Tag,
 	isTag,
 	checkTag,
-	tagLength,
+	tag_length,
 	sha1,
 	sha256,
 	blake3,
@@ -65,12 +65,12 @@ import {
 	takeNumerals,
 	isLuhn,
 	mulberryData,
-	hashSize,
-	hashLength,
+	hash_size,
+	hash_length,
 	isHash,
 	checkHash,
 	randomBetween,
-	prefixAlphabet,
+	prefix_alphabet,
 	otpPrefix,
 	otpGenerate,
 	sameText,
@@ -87,7 +87,7 @@ import {
 	curveSign,
 	curveVerify,
 	curveDerive,
-	totpConstants,
+	totp_constants,
 	isTotpSecret,
 	checkTotpSecret,
 	isTotpCode,
@@ -114,14 +114,14 @@ import {fileURLToPath} from 'node:url'
 //
 
 // the editions this run drives, all four unless ERGO_EDITIONS names some, like ERGO_EDITIONS=javascript pnpm test; the blocks below that test javascript alone, in-process, run only when javascript is one of them
-const chosen = chosenEditions()
-const javascriptChosen = chosen.includes('javascript')
+const chosen_editions = chosenEditions()
+const javascript_chosen = chosen_editions.includes('javascript')
 
 // the shared vectors beside this edition: every case from every json file in tests/
-const vectorsDirectory = join(dirname(fileURLToPath(import.meta.url)), '..', 'tests')
-const vectors = readdirSync(vectorsDirectory)
+const vectors_directory = join(dirname(fileURLToPath(import.meta.url)), '..', 'tests')
+const vector_cases = readdirSync(vectors_directory)
 	.filter(f => f.endsWith('.json'))
-	.flatMap(f => JSON.parse(readFileSync(join(vectorsDirectory, f), 'utf8')))
+	.flatMap(f => JSON.parse(readFileSync(join(vectors_directory, f), 'utf8')))
 
 // a call that refuses, the way a throws vector or a scripted refusal expects; an unknown function refuses everything, so it can't pass a throws vector, or a scripted refusal either
 async function expectRefused(promise, label) {
@@ -135,8 +135,8 @@ function describeVector(c) {
 	return `${c.function}(${c.input.map(a => JSON.stringify(a)).join(', ')}) ${c.note ?? ''}`
 }
 
-describe.skipIf(!javascriptChosen)('vectors, javascript in-process', () => {
-	for (let c of vectors) {
+describe.skipIf(!javascript_chosen)('vectors, javascript in-process', () => {
+	for (let c of vector_cases) {
 		test(describeVector(c), async () => {
 			if (c.throws) await expectRefused(call(c.function, c.input))
 			else expect(await call(c.function, c.input)).toEqual(c.output)
@@ -151,7 +151,7 @@ describe.skipIf(!javascriptChosen)('vectors, javascript in-process', () => {
 // |___/_/___\___|
 //
 
-describe.skipIf(!javascriptChosen)('int', () => {
+describe.skipIf(!javascript_chosen)('int', () => {
 	test('asks whether a number is an integer every edition holds exactly', () => {
 		// #region int
 		let carried = isInt(9007199254740991) // true: 2^53 - 1, the largest integer every edition holds exactly
@@ -197,7 +197,7 @@ describe.skipIf(!javascriptChosen)('int', () => {
 //  \__\___/_/\_\\__|
 //
 
-describe.skipIf(!javascriptChosen)('text', () => {
+describe.skipIf(!javascript_chosen)('text', () => {
 	test('trims text, asks whether it holds anything, cuts it at a tag, and takes the indent off a multiline string', () => {
 		// #region text
 		let name = trim('  Alice  ') // "Alice": whitespace off both ends, by unicode's list in every edition
@@ -360,7 +360,7 @@ describe.skipIf(!javascriptChosen)('text', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('Size', () => {
+describe.skipIf(!javascript_chosen)('Size', () => {
 	test('names a number of bytes, and says one', () => {
 		// #region size
 		let buffer = new Uint8Array(64 * Size.kb) // a buffer of 64 kibibytes, rather than a bare 65536
@@ -378,7 +378,7 @@ describe.skipIf(!javascriptChosen)('Size', () => {
 //  \__|_|_| |_| |_|\___|
 //
 
-describe.skipIf(!javascriptChosen)('Time', () => {
+describe.skipIf(!javascript_chosen)('Time', () => {
 	test('names a span of milliseconds', () => {
 		// #region time
 		let deadline = 1700000000000 + 2 * Time.hour // two hours after a tick, which counts milliseconds since 1970
@@ -554,7 +554,7 @@ describe.skipIf(!javascriptChosen)('Time', () => {
 //  \__|_|\___|_|\_\
 //
 
-describe.skipIf(!javascriptChosen)('tick', () => {
+describe.skipIf(!javascript_chosen)('tick', () => {
 	test('writes a tick two ways, and reads each back exactly', () => {
 		// #region tick
 		let t = 1344230277300 // a tick: milliseconds since 1970, the way Date.now() counts; this one is the Curiosity landing
@@ -633,13 +633,13 @@ describe.skipIf(!javascriptChosen)('tick', () => {
 		expect(() => sayTick(true, 'YYYY')).toThrow()
 		expect(() => sayTick(0, 7)).toThrow() // a template must be text
 		expect(() => sayTick(0)).toThrow()
-		expect(Object.isFrozen(monthNames) && Object.isFrozen(dayNames)).toBe(true) // so a caller can't change them under sayTick and the short form
-		expect(monthNames[8].slice(0, 3).toLowerCase()).toBe('sep') // the first three letters are the short name, which the short form writes in lowercase
+		expect(Object.isFrozen(month_names) && Object.isFrozen(day_names)).toBe(true) // so a caller can't change them under sayTick and the short form
+		expect(month_names[8].slice(0, 3).toLowerCase()).toBe('sep') // the first three letters are the short name, which the short form writes in lowercase
 	})
 	test('sayTick agrees with tickToIso on every tick the shared vectors pin', () => {
 		// the ticks the tick vectors write or read: unit boundaries, leap days, and both edges of the range
 		let ticks = new Set()
-		for (let c of vectors) {
+		for (let c of vector_cases) {
 			if (c.throws) continue // a refusal's input isn't a tick
 			if (c.function == 'tickToIso' || c.function == 'tickToText') ticks.add(c.input[0])
 			if (c.function == 'isoToTick' || c.function == 'textToTick') ticks.add(c.output)
@@ -656,7 +656,7 @@ describe.skipIf(!javascriptChosen)('tick', () => {
 //  \__\__,_|\__, |
 //           |___/
 
-describe.skipIf(!javascriptChosen)('Tag', () => {
+describe.skipIf(!javascript_chosen)('Tag', () => {
 	test('makes a tag, and recognizes it', () => {
 		// #region tag
 		let t = Tag() // a new tag, like "AgKxru95C7jFp5iPuK9O7": 21 letters and numerals from the operating system's random source
@@ -664,7 +664,7 @@ describe.skipIf(!javascriptChosen)('Tag', () => {
 		let invalid = isTag('not a tag') // false
 		let same = checkTag(t) // returns t, or throws because the caller handed it something that isn't a tag
 		// #endregion tag
-		expect(t.length).toBe(tagLength)
+		expect(t.length).toBe(tag_length)
 		expect(valid).toBe(true)
 		expect(invalid).toBe(false)
 		expect(same).toBe(t)
@@ -678,7 +678,7 @@ describe.skipIf(!javascriptChosen)('Tag', () => {
 //  \__,_|\__,_|\__\__,_|
 //
 
-describe.skipIf(!javascriptChosen)('Data', () => {
+describe.skipIf(!javascript_chosen)('Data', () => {
 	test('holds bytes, and speaks every form they travel in', () => {
 		// #region data
 		let d = Data({text: 'hello'}) // bytes, from text
@@ -829,9 +829,9 @@ describe.skipIf(!javascriptChosen)('Data', () => {
 //
 
 // the three hashes by name, with the function that takes all the bytes at once and the hasher that takes a piece at a time
-const hashPairs = [['sha1', sha1, Sha1], ['sha256', sha256, Sha256], ['blake3', blake3, Blake3]]
+const hash_pairs = [['sha1', sha1, Sha1], ['sha256', sha256, Sha256], ['blake3', blake3, Blake3]]
 
-describe.skipIf(!javascriptChosen)('hash', () => {
+describe.skipIf(!javascript_chosen)('hash', () => {
 	test('hashes bytes all at once, and a file a piece at a time', async () => {
 		// #region hash
 		let d = await sha256(Data({text: 'hello'})) // all at once, for bytes already in memory: a Data of 32 bytes, out in any form
@@ -854,7 +854,7 @@ describe.skipIf(!javascriptChosen)('hash', () => {
 	test("digest doesn't finish a hasher, which keeps going for the hash of everything so far", async () => {
 		let a = Data({text: 'a'})
 		let ab = Data({text: 'ab'})
-		for (let [name, all, Hasher] of hashPairs) {
+		for (let [name, all, Hasher] of hash_pairs) {
 			let h = Hasher()
 			h.update(a)
 			expect(h.digest().base16(), name).toBe((await all(a)).base16())
@@ -865,7 +865,7 @@ describe.skipIf(!javascriptChosen)('hash', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('fuji hashes', () => {
+describe.skipIf(!javascript_chosen)('fuji hashes', () => {
 	test('hash a file quickly by its tips, and wholly by its pieces', async () => {
 		// #region fuji
 		let file = new Blob(['hello']) // or a File the user chose, of any size
@@ -892,7 +892,7 @@ describe.skipIf(!javascriptChosen)('fuji hashes', () => {
 //  \___/ \__,_|\__|_|_|_| |_|\___|
 //
 
-describe.skipIf(!javascriptChosen)('Outline', () => {
+describe.skipIf(!javascript_chosen)('Outline', () => {
 	test('reads an outline from text, navigates it, builds on it, and writes it back as text and as bytes', () => {
 		// #region outline
 		let o = textToOutline(deindent`
@@ -1321,7 +1321,7 @@ describe.skipIf(!javascriptChosen)('Outline', () => {
 //  \__, |\__,_|\___/ \__\___|\__,_|  \___|_| |_|\___\___/ \__,_|_|_| |_|\__, |
 //     |_|                                                               |___/
 
-describe.skipIf(!javascriptChosen)('quoted encoding', () => {
+describe.skipIf(!javascript_chosen)('quoted encoding', () => {
 	test('demonstration and round trips', () => {
 		expect(dataToQuoted(Data({base16: ''}))).toBe('') // no bytes at all are blank quoted encoding
 		expect(quotedToData('').size()).toBe(0) // and blank quoted encoding is no bytes
@@ -1366,7 +1366,7 @@ describe.skipIf(!javascriptChosen)('quoted encoding', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('integers as text', () => {
+describe.skipIf(!javascript_chosen)('integers as text', () => {
 	test('an integer has one text, and reads back only from it', () => {
 		expect(textToInt('-1')).toBe(-1)
 		expect(textToInt('0')).toBe(0)
@@ -1406,7 +1406,7 @@ describe.skipIf(!javascriptChosen)('integers as text', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('numerals', () => {
+describe.skipIf(!javascript_chosen)('numerals', () => {
 	test('asks whether text is only numerals, and takes the numerals out of text', () => {
 		expect(isNumerals()).toBe(false)
 		expect(isNumerals('')).toBe(false)
@@ -1445,7 +1445,7 @@ describe.skipIf(!javascriptChosen)('numerals', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('random and one-time codes', () => {
+describe.skipIf(!javascript_chosen)('random and one-time codes', () => {
 	test('randomBetween lands in the range, and reaches both ends of it', () => {
 		function roll(low, high) {
 			// test to make sure the apis are there, and sanity check them
@@ -1475,7 +1475,7 @@ describe.skipIf(!javascriptChosen)('random and one-time codes', () => {
 		expect(await otpPrefix('3IXdnF46zWIYmRb9TYFuw', 'ABCD')).toBe('A')
 		expect(await otpPrefix('4195KLh3ApK74M5gFHnbJ', 'ABCD')).toBe('D')
 		expect(await otpPrefix('6MIg9Bwj1ZC8wx6BLSgML', 'ABCD')).toBe('B')
-		expect(prefixAlphabet.includes(await otpPrefix('3IXdnF46zWIYmRb9TYFuw', prefixAlphabet))).toBe(true)
+		expect(prefix_alphabet.includes(await otpPrefix('3IXdnF46zWIYmRb9TYFuw', prefix_alphabet))).toBe(true)
 	})
 	test('otpGenerate makes a code that is easy to read and type', () => {
 		// sanity check
@@ -1492,7 +1492,7 @@ describe.skipIf(!javascriptChosen)('random and one-time codes', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('sameText', () => {
+describe.skipIf(!javascript_chosen)('sameText', () => {
 	test('compares two secrets, and refuses a blank one', () => {
 		expect(sameText('password12345', 'password12345')).toBe(true)
 		expect(sameText('password12345', 'Password12345')).toBe(false) // case difference
@@ -1509,11 +1509,11 @@ describe.skipIf(!javascriptChosen)('sameText', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('hash checks', () => {
+describe.skipIf(!javascript_chosen)('hash checks', () => {
 	test('what a hash looks like in base32', async () => {
 		let h = 'OJW3O2W4BCQTNLXSZPFMOTMVRSAXI354UD4HIHNQC6U35ZW3QZBA' // a real hash
 		expect(isHash(h)).toBe(true)
-		expect(isHash(Data({random: hashSize}).base32())).toBe(true) // and what a fresh one looks like
+		expect(isHash(Data({random: hash_size}).base32())).toBe(true) // and what a fresh one looks like
 		expect(isHash(await hashText('example'))).toBe(true)
 
 		expect(isHash()).toBe(false) // nothing
@@ -1531,12 +1531,12 @@ describe.skipIf(!javascriptChosen)('hash checks', () => {
 		expect(() => checkHash('not a hash')).toThrow()
 
 		let d = await sha256(Data({random: 500})) // hash 500 random bytes, different every time we run the test
-		expect(d.size()).toBe(hashSize) // 32 byte hash value, around 44 base62 characters
-		expect(d.base32().length).toBe(hashLength)
+		expect(d.size()).toBe(hash_size) // 32 byte hash value, around 44 base62 characters
+		expect(d.base32().length).toBe(hash_length)
 	})
 })
 
-describe.skipIf(!javascriptChosen)('password', () => {
+describe.skipIf(!javascript_chosen)('password', () => {
 	test('passwordBits counts a password by its variety and its length', () => {
 		expect(passwordBits('')).toBe(0) // nothing typed is no strength at all
 		expect(passwordBits('a')).toBe(4) // one lowercase letter is one of 26, and log2(26) is 4.7, which rounds down
@@ -1589,7 +1589,7 @@ describe.skipIf(!javascriptChosen)('password', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('symmetric encryption', () => {
+describe.skipIf(!javascript_chosen)('symmetric encryption', () => {
 	test('encrypts and decrypts with a new key', async () => {
 		let plainText = 'hello, this is a short message'
 		let keyData = await symmetricMakeKey()
@@ -1633,11 +1633,11 @@ describe.skipIf(!javascriptChosen)('symmetric encryption', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('hmac', () => {
+describe.skipIf(!javascript_chosen)('hmac', () => {
 	test('signs a message with a shared secret', async () => {
 		let sharedSecretData = Data({base16: 'f9b9079fa7021b0c67f26de8758cde5b02e1944dade0e9041d00e808a4b21cc7'}) // example shared secret both sides have secure
 		let signature = await hmacSha256(sharedSecretData, Data({text: 'example message'}))
-		expect(signature.size()).toBe(hashSize) // hmac hashes are 32 bytes
+		expect(signature.size()).toBe(hash_size) // hmac hashes are 32 bytes
 		expect(signature.base16()).toBe('1b8f8b63c8bacedebe05f030e05f325c185cb8fe771abcb07987688e823928b4')
 		expect(signature.base64()).toBe('G4+LY8i6zt6+BfAw4F8yXBhcuP53GryweYdojoI5KLQ=')
 
@@ -1668,7 +1668,7 @@ describe.skipIf(!javascriptChosen)('hmac', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('curve', () => {
+describe.skipIf(!javascript_chosen)('curve', () => {
 	test('sign and verify with fresh keys each run', async () => {
 		let keys = await curveMakeSigningKeys()
 		let trueMessage = 'here is a plaintext message to sign. file 456789, please.'
@@ -1694,7 +1694,7 @@ describe.skipIf(!javascriptChosen)('curve', () => {
 		let secretAlice = await curveDerive(alice.privateKey, bob.publicKey)
 		let secretBob = await curveDerive(bob.privateKey, alice.publicKey)
 		expect(secretAlice.base62()).toBe(secretBob.base62()) // same shared secret from both sides
-		expect(secretAlice.size()).toBe(hashSize) // 32 bytes, ready to use as an AES-256 key
+		expect(secretAlice.size()).toBe(hash_size) // 32 bytes, ready to use as an AES-256 key
 	})
 	test('what a key looks like: a public key is 65 bytes, and a private key is 97, starting with its own public key', async () => {
 		for (let keys of [await curveMakeSigningKeys(), await curveMakeAgreementKeys()]) {
@@ -1800,11 +1800,11 @@ describe.skipIf(!javascriptChosen)('curve', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('totp', () => {
+describe.skipIf(!javascript_chosen)('totp', () => {
 	test('asks about a secret and a code', () => {
 		expect(checkTotpSecret('X7C25WC6CUCF77BO7BOCVUHAZ553UKYA')).toBe('X7C25WC6CUCF77BO7BOCVUHAZ553UKYA')
 		expect(checkTotpCode('012345')).toBe('012345') // sanity check that these don't throw
-		expect(isTotpSecret(Data({random: totpConstants.secretSize}).base32())).toBe(true) // any 20 bytes
+		expect(isTotpSecret(Data({random: totp_constants.secret_size}).base32())).toBe(true) // any 20 bytes
 		expect(isTotpSecret(Data({random: 19}).base32())).toBe(false)
 		expect(isTotpSecret(Data({random: 21}).base32())).toBe(false)
 		expect(isTotpSecret('x7c25wc6cucf77bo7bocvuhaz553ukya')).toBe(false) // our base32 is uppercase only
@@ -1889,7 +1889,7 @@ describe.skipIf(!javascriptChosen)('totp', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('hash cash', () => {
+describe.skipIf(!javascript_chosen)('hash cash', () => {
 	test('a fixed nonce always mines the same ticket, so these values pin the format for any other implementation', async () => {
 		let settings = {pepper: 'Fuji', difficulty: 6, quantity: 4} // easy puzzles, so mining takes a few hundred tries rather than seconds
 		let now = 1763757228065
@@ -1939,7 +1939,7 @@ describe.skipIf(!javascriptChosen)('hash cash', () => {
 	})
 })
 
-describe.skipIf(!javascriptChosen)('mulberry', () => {
+describe.skipIf(!javascript_chosen)('mulberry', () => {
 	test('makes the same random-looking bytes from the same seed, every time', () => {
 		let d = mulberryData({seed: 12345, size: 10})
 		expect(d.size()).toBe(10)
@@ -1967,7 +1967,7 @@ describe('editions', () => {
 	afterAll(() => stopEditions(editions))
 
 	describe('vectors, every edition', () => {
-		for (let c of vectors) {
+		for (let c of vector_cases) {
 			test(describeVector(c), async () => {
 				for (let [name, e] of Object.entries(editions)) {
 					if (c.throws) await expectRefused(e[c.function](...c.input), name)
@@ -1993,7 +1993,7 @@ describe('editions', () => {
 	})
 
 	// a fraction of a millisecond, and a boolean, are values only javascript and python can hand over, since rust and go take whole numbers by their types; so these can't be vectors
-	let doubles = ['javascript', 'python'].filter(name => chosen.includes(name)) // of those two, the ones this run drives
+	let doubles = ['javascript', 'python'].filter(name => chosen_editions.includes(name)) // of those two, the ones this run drives
 	describe.skipIf(doubles.length == 0)('say functions, the editions that take a double', () => {
 		test('drop a fraction of a millisecond, and refuse a boolean', async () => {
 			for (let name of doubles) {
@@ -2185,10 +2185,10 @@ describe('editions', () => {
 //
 
 // fuzz tests draw random inputs as fast as the workstation allows for a set number of seconds, so they stay out of the deterministic suite above; set ERGO_FUZZ to a number of seconds to run them, like ERGO_FUZZ=4 pnpm fuzz, which also shows the counts they reached
-const fuzzSeconds = Number(process.env.ERGO_FUZZ) || 0
+const fuzz_seconds = Number(process.env.ERGO_FUZZ) || 0
 
 // centers and radii from the tick's original fuzz test: a broad sweep of decades, leap day, each unit boundary at a narrow and then a wide aperture, and the two edges of the range
-const fuzzCenters = [
+const fuzz_centers = [
 	['2005', 30 * Time.year],
 	['2000feb29', 3 * Time.day],
 	['2000', Time.hour],
@@ -2204,13 +2204,13 @@ const fuzzCenters = [
 	['1970', Time.day],
 	['9999dec31', Time.day],
 ]
-const lastTick = textToTick('9999dec31.2359.59999') // the ceiling, so a tick drawn near an edge center stays a tick
-const everyField = 'Dddd YYYY-MM-DD hh12:mm:ss.ttt AA' // a template that says every field of a tick, the weekday among them
+const tick_max = textToTick('9999dec31.2359.59999') // the ceiling, so a tick drawn near an edge center stays a tick
+const every_field = 'Dddd YYYY-MM-DD hh12:mm:ss.ttt AA' // a template that says every field of a tick, the weekday among them
 
 // a random tick within the radius of a center, clamped to the range of ticks
 function randomTick(center, radius) {
 	let t = center + Math.floor(Math.random() * (2 * radius + 1)) - radius
-	return Math.min(Math.max(t, 0), lastTick)
+	return Math.min(Math.max(t, 0), tick_max)
 }
 
 // a random span of milliseconds from zero to the integer ceiling, as often small as large, and as often negative
@@ -2219,17 +2219,17 @@ function randomSpan() {
 	return Math.random() < 0.5 ? -size : size
 }
 // the pieces random templates are made of, in groups: the # and its fractions, twice, so most templates hold several; whitespace unicode counts, and three characters it doesn't that a platform's own idea of whitespace might; unit words in each spelling and a mix; and other text, with the long s and the kelvin sign, which a match blind to case would take for s and k
-const durationMarks = ['#', '#', '.', '#.#', '#.##', '#.###']
-const durationPieces = [
-	durationMarks,
-	durationMarks,
+const duration_marks = ['#', '#', '.', '#.#', '#.##', '#.###']
+const duration_pieces = [
+	duration_marks,
+	duration_marks,
 	[...' \t\n\u00a0\u202f\u3000\u0085\ufeff\u200b\u001c'],
 	'y yrs mo Mo MO mos m M min Mins MINUTES w wks'.split(' '),
 	'd days Days DAYS h hr hours hOURS s S sec secs seconds'.split(' '),
 	['x', ' and ', ' ago', 'é', '三', '🙂', 'ſ', '\u212a', '$&'],
 ]
 // and for a tick: every tag, the letters and numerals tags are made of, and other text
-const tickPieces = [
+const tick_pieces = [
 	'YYYY MMMM Mmmm mmmm MMM Mmm mmm MM M'.split(' '),
 	'DDDD Dddd dddd DDD Ddd ddd DD D'.split(' '),
 	'hh12 hh24 h12 h24 mm ss ttt tt t AA aa A a'.split(' '),
@@ -2271,40 +2271,40 @@ function randomPieces(data) {
 
 // the characters random text is made of: all 25 of unicode's whitespace characters, the near misses some platform's own trim takes off or that look like whitespace, and a few plain ones, so random text lands on every place the four editions could disagree
 // dprint-ignore
-const textPieces = [
+const text_pieces = [
 	0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0x85, 0xa0, 0x1680,
 	0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007,
 	0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, // unicode's whitespace
 	0xfeff, 0x200b, 0x180e, 0x2060, 0x1c, 0x1d, 0x1e, 0x1f, // near misses, none of them on unicode's list
 	0x61, 0x62, 0x3d, 0x301, 0x1f600, // a, b, an equals sign, a combining accent, and an emoji outside the basic plane
 ].map(c => String.fromCodePoint(c))
-// a random text of up to some pieces from textPieces
+// a random text of up to some pieces from text_pieces
 function randomText(pieces) {
 	let s = ''
-	for (let i = Math.floor(Math.random() * (pieces + 1)); i > 0; i--) s += pick(textPieces)
+	for (let i = Math.floor(Math.random() * (pieces + 1)); i > 0; i--) s += pick(text_pieces)
 	return s
 }
 
 // the names random outlines take, a few of them, blank most of all, so siblings share names and ties come up
-const outlineNames = ['', '', '', 'a', 'a', 'b', 'ab', 'a0', 'z9']
+const outline_names = ['', '', '', 'a', 'a', 'b', 'ab', 'a0', 'z9']
 // and the values, as base16: none most of all, and ones that tie, that begin one another, and that are the characters quoted encoding treats with care, a quote, a space, and a number sign
-const outlineValues = ['', '', '', '00', '01', '61', '6161', '22', '20', '23']
+const outline_values = ['', '', '', '00', '01', '61', '6161', '22', '20', '23']
 // and the characters of a value that reads as text, with the ones a text outline treats with care
-const outlineCharacters = [...'ab:# "\t\n']
+const outline_characters = [...'ab:# "\t\n']
 // a random value: often one from the list above, sometimes text, sometimes random bytes
 function randomValue() {
 	let r = Math.random()
-	if (r < 0.6) return Data({base16: pick(outlineValues)})
+	if (r < 0.6) return Data({base16: pick(outline_values)})
 	if (r < 0.8) {
 		let s = ''
-		for (let i = Math.floor(Math.random() * 12); i > 0; i--) s += pick(outlineCharacters)
+		for (let i = Math.floor(Math.random() * 12); i > 0; i--) s += pick(outline_characters)
 		return Data({text: s})
 	}
 	return Data({random: Math.floor(Math.random() * 40)})
 }
 // a random outline, its contents nested down at most depth levels
 function randomOutline(depth) {
-	let o = Outline(pick(outlineNames), randomValue())
+	let o = Outline(pick(outline_names), randomValue())
 	if (depth > 0) {
 		for (let i = Math.floor(Math.random() * 5); i > 0; i--) {
 			o.add(randomOutline(depth - 1 - Math.floor(Math.random() * 2)))
@@ -2398,8 +2398,8 @@ function mutatedText(s) {
 	return s.slice(0, i) + s.slice(i + 1)
 }
 
-describe.skipIf(!fuzzSeconds)('fuzz', () => {
-	describe.skipIf(!javascriptChosen)('slow on purpose, javascript alone', () => {
+describe.skipIf(!fuzz_seconds)('fuzz', () => {
+	describe.skipIf(!javascript_chosen)('slow on purpose, javascript alone', () => {
 		test('passwordHash at full strength, millions of iterations', async () => {
 			let saltData = Data({base62: 'LjTQvbuRfidxXbw7mE0bjj'})
 			async function f(expected, cycles, passwordText) {
@@ -2422,54 +2422,54 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 			console.log(`mined a hash cash ticket of 20 puzzles at 14 bits in ${duration}ms`)
 		}, 120 * Time.second)
 	})
-	test.skipIf(!javascriptChosen)(
+	test.skipIf(!javascript_chosen)(
 		'a random tick round-trips through both text forms in javascript alone, in-process',
 		() => {
-			let budget = (fuzzSeconds * Time.second) / fuzzCenters.length // milliseconds to spend on each center
+			let budget = (fuzz_seconds * Time.second) / fuzz_centers.length // milliseconds to spend on each center
 			let cycles = 0
-			for (let [center, radius] of fuzzCenters) {
+			for (let [center, radius] of fuzz_centers) {
 				let c = textToTick(center)
 				let stop = Date.now() + budget
 				while (Date.now() < stop) {
 					let t = randomTick(c, radius)
 					if (textToTick(tickToText(t)) != t || isoToTick(tickToIso(t)) != t) throw new Error(`${t} did not round-trip`) // a plain check rather than expect, which would cost more than the functions under test
-					sayTick(t, everyField) // and say it with every field, as the fuzz across the editions does, which is where what it says gets compared
+					sayTick(t, every_field) // and say it with every field, as the fuzz across the editions does, which is where what it says gets compared
 					cycles++
 				}
 			}
-			let rate = Math.round(cycles / fuzzSeconds)
+			let rate = Math.round(cycles / fuzz_seconds)
 			console.log(
-				`javascript alone fuzzed ${cycles} ticks through both text forms and sayTick in ${fuzzSeconds} seconds, ${rate} a second`,
+				`javascript alone fuzzed ${cycles} ticks through both text forms and sayTick in ${fuzz_seconds} seconds, ${rate} a second`,
 			)
 		},
-		(fuzzSeconds + 60) * Time.second,
+		(fuzz_seconds + 60) * Time.second,
 	)
 
-	test.skipIf(!javascriptChosen)(
+	test.skipIf(!javascript_chosen)(
 		'tags come out as fast as the edition can make them, in javascript alone, in-process',
 		() => {
-			let stop = Date.now() + fuzzSeconds * Time.second
+			let stop = Date.now() + fuzz_seconds * Time.second
 			let count = 0
 			while (Date.now() < stop) {
 				let t = Tag()
 				if (!isTag(t)) throw new Error(`${t} is not a tag`)
 				count++
 			}
-			let rate = Math.round(count / fuzzSeconds)
+			let rate = Math.round(count / fuzz_seconds)
 			console.log(
-				`javascript alone made ${count} tags in ${fuzzSeconds} seconds, ${rate} a second, each checked with isTag`,
+				`javascript alone made ${count} tags in ${fuzz_seconds} seconds, ${rate} a second, each checked with isTag`,
 			)
 		},
-		(fuzzSeconds + 60) * Time.second,
+		(fuzz_seconds + 60) * Time.second,
 	)
 
-	test.skipIf(!javascriptChosen)(
+	test.skipIf(!javascript_chosen)(
 		'each hash runs as fast as the edition can, in javascript alone, in-process',
 		async () => {
 			let data = Data({random: Size.mb}) // one mebibyte of random bytes, hashed again and again
-			let share = fuzzSeconds / hashPairs.length // an even share of the seconds for each hash
+			let share = fuzz_seconds / hash_pairs.length // an even share of the seconds for each hash
 			let said = []
-			for (let [name, all, Hasher] of hashPairs) {
+			for (let [name, all, Hasher] of hash_pairs) {
 				let stop = Date.now() + share * Time.second
 				let count = 0
 				let last
@@ -2485,10 +2485,10 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 			}
 			console.log(`javascript alone hashed one mebibyte again and again: ${said.join(', ')}`)
 		},
-		(fuzzSeconds + 60) * Time.second,
+		(fuzz_seconds + 60) * Time.second,
 	)
 
-	test.skipIf(!javascriptChosen)(
+	test.skipIf(!javascript_chosen)(
 		'visual inspection: 50 random 32-byte values, the size of a sha256 hash, in quoted encoding',
 		() => {
 			let s = ''
@@ -2497,7 +2497,7 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 		},
 	)
 
-	test.skipIf(!javascriptChosen)(
+	test.skipIf(!javascript_chosen)(
 		'length demonstration: quoted encoding on random 32-byte values, the size of a sha256 hash',
 		() => {
 			let plain = 0
@@ -2506,7 +2506,7 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 			let longer = 0
 			let total = 0
 			let base16Length = 32 * 2
-			let stop = Date.now() + fuzzSeconds * Time.second
+			let stop = Date.now() + fuzz_seconds * Time.second
 			while (Date.now() < stop) {
 				let d = Data({random: 32})
 				let q = dataToQuoted(d)
@@ -2528,17 +2528,17 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 			}
 			console.log(
 				'\n' + deindent`
-					${total} random 32-byte values in ${fuzzSeconds} seconds
+					${total} random 32-byte values in ${fuzz_seconds} seconds
 					${p.plain}% stayed plain base16
 					${p.quoted}% got quoted sections: ${p.shorter}% shorter, ${p.same}% same, ${p.longer}% longer
 				`,
 			)
 		},
-		(fuzzSeconds + 60) * Time.second,
+		(fuzz_seconds + 60) * Time.second,
 	)
 
-	test.skipIf(!javascriptChosen)('quoted encoding round-trips random data, in javascript alone, in-process', () => {
-		let stop = Date.now() + fuzzSeconds * Time.second
+	test.skipIf(!javascript_chosen)('quoted encoding round-trips random data, in javascript alone, in-process', () => {
+		let stop = Date.now() + fuzz_seconds * Time.second
 		let cycles = 0
 		while (Date.now() < stop) {
 			let d = Data({random: 1 + Math.floor(Math.random() * Size.kb)})
@@ -2547,13 +2547,13 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 			if (u.base16() != d.base16()) throw new Error(`${d.base16()} did not round-trip`) // a plain check rather than expect, which would cost more than the functions under test
 			cycles++
 		}
-		console.log(`javascript alone made ${cycles} quoted encoding round trips in ${fuzzSeconds} seconds`)
-	}, (fuzzSeconds + 60) * Time.second)
+		console.log(`javascript alone made ${cycles} quoted encoding round trips in ${fuzz_seconds} seconds`)
+	}, (fuzz_seconds + 60) * Time.second)
 
-	test.skipIf(!javascriptChosen)(
+	test.skipIf(!javascript_chosen)(
 		'a random outline round-trips through both forms, and writes the same bytes from any order and any hand-written text, in javascript alone, in-process',
 		() => {
-			let stop = Date.now() + fuzzSeconds * Time.second
+			let stop = Date.now() + fuzz_seconds * Time.second
 			let cycles = 0
 			while (Date.now() < stop) {
 				let o = randomOutline(5)
@@ -2579,18 +2579,18 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 				}
 				cycles++
 			}
-			let rate = Math.round(cycles / fuzzSeconds)
+			let rate = Math.round(cycles / fuzz_seconds)
 			console.log(
-				`javascript alone fuzzed ${cycles} random outlines through both forms, in any order, and as hand-written text, in ${fuzzSeconds} seconds, ${rate} a second`,
+				`javascript alone fuzzed ${cycles} random outlines through both forms, in any order, and as hand-written text, in ${fuzz_seconds} seconds, ${rate} a second`,
 			)
 		},
-		(fuzzSeconds + 60) * Time.second,
+		(fuzz_seconds + 60) * Time.second,
 	)
 
-	test.skipIf(!javascriptChosen)(
+	test.skipIf(!javascript_chosen)(
 		'the readers take only what reads back the same: changed bytes, text, and spans refuse, or read to a form that round-trips, in javascript alone, in-process',
 		() => {
-			let stop = Date.now() + fuzzSeconds * Time.second
+			let stop = Date.now() + fuzz_seconds * Time.second
 			let cycles = 0
 			let refused = 0
 			while (Date.now() < stop) {
@@ -2640,13 +2640,13 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 				}
 				cycles++
 			}
-			let rate = Math.round(cycles / fuzzSeconds)
+			let rate = Math.round(cycles / fuzz_seconds)
 			let reads = cycles * 3 // Each cycle reads changed bytes, changed text, and a random span.
 			console.log(
-				`javascript alone changed ${cycles} random outlines' bytes and text, and read random spans, in ${fuzzSeconds} seconds, ${rate} a second, and the readers refused ${refused} of the ${reads}`,
+				`javascript alone changed ${cycles} random outlines' bytes and text, and read random spans, in ${fuzz_seconds} seconds, ${rate} a second, and the readers refused ${refused} of the ${reads}`,
 			)
 		},
-		(fuzzSeconds + 60) * Time.second,
+		(fuzz_seconds + 60) * Time.second,
 	)
 
 	describe('every edition', () => {
@@ -2657,21 +2657,21 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 		afterAll(() => stopEditions(editions))
 
 		test('a random tick round-trips through both text forms in every edition, and every edition agrees', async () => {
-			let budget = (fuzzSeconds * Time.second) / fuzzCenters.length
+			let budget = (fuzz_seconds * Time.second) / fuzz_centers.length
 			let cycles = 0
-			for (let [center, radius] of fuzzCenters) {
+			for (let [center, radius] of fuzz_centers) {
 				let c = textToTick(center)
 				let stop = Date.now() + budget
 				while (Date.now() < stop) {
 					let t = randomTick(c, radius)
 					let text = tickToText(t)
 					let iso = tickToIso(t)
-					let said = sayTick(t, everyField)
+					let said = sayTick(t, every_field)
 					await Promise.all(
 						Object.entries(editions).map(async ([name, e]) => {
 							expect(await e.tickToText(t), name).toBe(text) // every edition writes the same text, which pins rust's hand-rolled calendar against three platforms
 							expect(await e.tickToIso(t), name).toBe(iso)
-							expect(await e.sayTick(t, everyField), name).toBe(said) // and says it the same way, which pins rust's weekday arithmetic too
+							expect(await e.sayTick(t, every_field), name).toBe(said) // and says it the same way, which pins rust's weekday arithmetic too
 							expect(await e.textToTick(text), name).toBe(t) // and reads it back exactly
 							expect(await e.isoToTick(iso), name).toBe(t)
 						}),
@@ -2679,22 +2679,22 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 					cycles++
 				}
 			}
-			let rate = Math.round(cycles / fuzzSeconds)
+			let rate = Math.round(cycles / fuzz_seconds)
 			console.log(
-				`every edition fuzzed ${cycles} ticks through both text forms and sayTick in ${fuzzSeconds} seconds, ${rate} a second, each a round trip over the pipes to three drivers`,
+				`every edition fuzzed ${cycles} ticks through both text forms and sayTick in ${fuzz_seconds} seconds, ${rate} a second, each a round trip over the pipes to three drivers`,
 			)
-		}, (fuzzSeconds + 60) * Time.second)
+		}, (fuzz_seconds + 60) * Time.second)
 
 		test(
 			"a random template and span say the same in every edition, which pins rust's two scanners against three platforms' regular expressions",
 			async () => {
-				let stop = Date.now() + fuzzSeconds * Time.second
+				let stop = Date.now() + fuzz_seconds * Time.second
 				let cycles = 0
 				while (Date.now() < stop) {
 					let span = randomSpan()
-					let duration = randomTemplate(durationPieces)
-					let t = Math.floor(Math.random() * (lastTick + 1)) // any tick in the range, since what's random here is the template
-					let tick = randomTemplate(tickPieces)
+					let duration = randomTemplate(duration_pieces)
+					let t = Math.floor(Math.random() * (tick_max + 1)) // any tick in the range, since what's random here is the template
+					let tick = randomTemplate(tick_pieces)
 					let said = [
 						sayDuration(span, duration),
 						sayTick(t, tick),
@@ -2718,16 +2718,16 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 					)
 					cycles++
 				}
-				let rate = Math.round(cycles / fuzzSeconds)
+				let rate = Math.round(cycles / fuzz_seconds)
 				console.log(
-					`every edition fuzzed ${cycles} random templates through sayDuration and sayTick, and spans through the shortcuts, in ${fuzzSeconds} seconds, ${rate} a second`,
+					`every edition fuzzed ${cycles} random templates through sayDuration and sayTick, and spans through the shortcuts, in ${fuzz_seconds} seconds, ${rate} a second`,
 				)
 			},
-			(fuzzSeconds + 60) * Time.second,
+			(fuzz_seconds + 60) * Time.second,
 		)
 
 		test('random bytes hash the same in every edition, all at once and a piece at a time', async () => {
-			let stop = Date.now() + fuzzSeconds * Time.second
+			let stop = Date.now() + fuzz_seconds * Time.second
 			let cycles = 0
 			while (Date.now() < stop) {
 				let data = Data({random: randomLength()})
@@ -2735,7 +2735,7 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 				let pieces = randomPieces(data).map(p => ({base16: p.base16()}))
 				await Promise.all(
 					Object.entries(editions).map(async ([name, e]) => {
-						for (let [hash, all, Hasher] of hashPairs) {
+						for (let [hash, all, Hasher] of hash_pairs) {
 							let expected = {base16: (await all(data)).base16()} // javascript's answer in-process, which every edition's must match
 							expect(await e[hash](whole), name).toEqual(expected)
 							expect(await e[Hasher.name](pieces), name).toEqual(expected) // and the same a piece at a time, from the hasher by its protocol name, like Sha1; this is what pins noble's blake3 against the official implementation in rust and python
@@ -2744,16 +2744,16 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 				)
 				cycles++
 			}
-			let rate = Math.round(cycles / fuzzSeconds)
+			let rate = Math.round(cycles / fuzz_seconds)
 			console.log(
-				`every edition fuzzed ${cycles} random inputs through all three hashes, both forms, in ${fuzzSeconds} seconds, ${rate} a second`,
+				`every edition fuzzed ${cycles} random inputs through all three hashes, both forms, in ${fuzz_seconds} seconds, ${rate} a second`,
 			)
-		}, (fuzzSeconds + 60) * Time.second)
+		}, (fuzz_seconds + 60) * Time.second)
 
 		test(
 			'random text with every kind of whitespace trims, asks, cuts, and deindents the same in every edition',
 			async () => {
-				let stop = Date.now() + fuzzSeconds * Time.second
+				let stop = Date.now() + fuzz_seconds * Time.second
 				let cycles = 0
 				while (Date.now() < stop) {
 					let s = randomText(12)
@@ -2777,18 +2777,18 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 					}
 					cycles++
 				}
-				let rate = Math.round(cycles / fuzzSeconds)
+				let rate = Math.round(cycles / fuzz_seconds)
 				console.log(
-					`every edition fuzzed ${cycles} random texts through trim, isText, cut, cutLast, and deindent in ${fuzzSeconds} seconds, ${rate} a second`,
+					`every edition fuzzed ${cycles} random texts through trim, isText, cut, cutLast, and deindent in ${fuzz_seconds} seconds, ${rate} a second`,
 				)
 			},
-			(fuzzSeconds + 60) * Time.second,
+			(fuzz_seconds + 60) * Time.second,
 		)
 
 		test(
 			'random outlines write the same text and bytes in every edition, and read the same outline, or refuse, from changed bytes, changed text, and sloppy hand-written text',
 			async () => {
-				let stop = Date.now() + fuzzSeconds * Time.second
+				let stop = Date.now() + fuzz_seconds * Time.second
 				let cycles = 0
 				while (Date.now() < stop) {
 					let o = randomOutline(4)
@@ -2819,18 +2819,18 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 					}
 					cycles++
 				}
-				let rate = Math.round(cycles / fuzzSeconds)
+				let rate = Math.round(cycles / fuzz_seconds)
 				console.log(
-					`every edition fuzzed ${cycles} random outlines through both writers, and changed bytes, changed text, and sloppy text through both readers, in ${fuzzSeconds} seconds, ${rate} a second`,
+					`every edition fuzzed ${cycles} random outlines through both writers, and changed bytes, changed text, and sloppy text through both readers, in ${fuzz_seconds} seconds, ${rate} a second`,
 				)
 			},
-			(fuzzSeconds + 60) * Time.second,
+			(fuzz_seconds + 60) * Time.second,
 		)
 
 		test(
 			'random tiny files with random tiny protocols get the same fuji hashes in every edition, from a file, from a stream, and fed to a hasher',
 			async () => {
-				let stop = Date.now() + fuzzSeconds * Time.second
+				let stop = Date.now() + fuzz_seconds * Time.second
 				let cycles = 0
 				while (Date.now() < stop) {
 					let between = (low, high) => low + Math.floor(Math.random() * (high - low + 1))
@@ -2854,18 +2854,18 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 					)
 					cycles++
 				}
-				let rate = Math.round(cycles / fuzzSeconds)
+				let rate = Math.round(cycles / fuzz_seconds)
 				console.log(
-					`every edition fuzzed ${cycles} tiny files through both fuji hashes, from a file, a stream, and a hasher, in ${fuzzSeconds} seconds, ${rate} a second`,
+					`every edition fuzzed ${cycles} tiny files through both fuji hashes, from a file, a stream, and a hasher, in ${fuzz_seconds} seconds, ${rate} a second`,
 				)
 			},
-			(fuzzSeconds + 60) * Time.second,
+			(fuzz_seconds + 60) * Time.second,
 		)
 
 		test(
 			'random realistic files, with the real protocol, get the same fuji hashes in every edition, from a file, from a stream, and fed to a hasher',
 			async () => {
-				let stop = Date.now() + fuzzSeconds * Time.second
+				let stop = Date.now() + fuzz_seconds * Time.second
 				let cycles = 0
 				while (Date.now() < stop) {
 					let size = 1 + Math.floor(Math.random() * 20 * Size.mb) // realistic files, as the original tests them, up to 20 MiB, across several 4 MiB pieces
@@ -2891,10 +2891,10 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 					cycles++
 				}
 				console.log(
-					`every edition fuzzed ${cycles} realistic files through both fuji hashes, from a file, a stream, and a hasher, in ${fuzzSeconds} seconds`,
+					`every edition fuzzed ${cycles} realistic files through both fuji hashes, from a file, a stream, and a hasher, in ${fuzz_seconds} seconds`,
 				)
 			},
-			(fuzzSeconds + 120) * Time.second,
+			(fuzz_seconds + 120) * Time.second,
 		)
 
 		test(
@@ -2924,7 +2924,7 @@ describe.skipIf(!fuzzSeconds)('fuzz', () => {
 				}
 				// the original 19.7 MB and 28 MB files can't be pinned this way: their mulberry seed grows past the integers a double holds exactly at about 19.7 MB, so no generator that wraps at 32 bits can make their last bytes
 			},
-			(fuzzSeconds + 120) * Time.second,
+			(fuzz_seconds + 120) * Time.second,
 		)
 	})
 })

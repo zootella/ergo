@@ -120,13 +120,13 @@ func Call(name string, args []any) (result any, err error) {
 		return ergo.TickToISO(integer(args, 0)), nil
 	case "isoToTick":
 		return ergo.ISOToTick(text(args, 0))
-	case "monthNames":
+	case "month_names":
 		return ergo.MonthNames(), nil
-	case "dayNames":
+	case "day_names":
 		return ergo.DayNames(), nil
 	case "sayTick":
 		return ergo.SayTick(integer(args, 0), text(args, 1)), nil
-	case "tagLength":
+	case "tag_length":
 		return ergo.TagLength, nil
 	case "Tag":
 		return ergo.Tag(), nil
@@ -142,9 +142,9 @@ func Call(name string, args []any) (result any, err error) {
 		return base16(ergo.Blake3(bytes(args, 0))), nil
 	case "hashText":
 		return ergo.HashText(text(args, 0)), nil
-	case "hashSize":
+	case "hash_size":
 		return ergo.HashSize, nil
-	case "hashLength":
+	case "hash_length":
 		return ergo.HashLength, nil
 	case "isHash":
 		return ergo.IsHash(text(args, 0)), nil
@@ -166,13 +166,13 @@ func Call(name string, args []any) (result any, err error) {
 		return ergo.Base62ToInt(text(args, 0))
 	case "mulberryData": // the functions that take their parameters by name in javascript take them in order here, the same order in every edition's driver
 		return base16(ergo.MulberryData(seed(args, 0), int(integer(args, 1)))), nil
-	case "hashProtocol.pieces.title":
+	case "hash_protocol.pieces.title":
 		return ergo.DefaultHashProtocol.Pieces.Title, nil
-	case "hashProtocol.pieces.size":
+	case "hash_protocol.pieces.size":
 		return ergo.DefaultHashProtocol.Pieces.Size, nil
-	case "hashProtocol.tips.title":
+	case "hash_protocol.tips.title":
 		return ergo.DefaultHashProtocol.Tips.Title, nil
-	case "hashProtocol.tips.size":
+	case "hash_protocol.tips.size":
 		return ergo.DefaultHashProtocol.Tips.Size, nil
 	case "hashMeasure":
 		m, _ := args[0].(map[string]any)
@@ -217,11 +217,11 @@ func Call(name string, args []any) (result any, err error) {
 		return ergo.CheckOutlineName(text(args, 0)), nil
 	case "Outline":
 		return outlineMethod(args)
-	case "outlineLimits.size":
+	case "outline_limits.size":
 		return ergo.DefaultOutlineLimits.Size, nil
-	case "outlineLimits.depth":
+	case "outline_limits.depth":
 		return ergo.DefaultOutlineLimits.Depth, nil
-	case "outlineLimits.nameSize":
+	case "outline_limits.nameSize":
 		return ergo.DefaultOutlineLimits.NameSize, nil
 	case "textToOutline":
 		o, err := limits(args, 1).TextToOutline(text(args, 0))
@@ -253,7 +253,7 @@ func Call(name string, args []any) (result any, err error) {
 		return base16(d), nil
 	case "randomBetween":
 		return ergo.RandomBetween(integer(args, 0), integer(args, 1)), nil
-	case "prefixAlphabet":
+	case "prefix_alphabet":
 		return ergo.PrefixAlphabet, nil
 	case "otpPrefix":
 		return ergo.OTPPrefix(text(args, 0), text(args, 1)), nil
@@ -288,15 +288,15 @@ func Call(name string, args []any) (result any, err error) {
 		return ergo.CurveVerify(bytes(args, 0), bytes(args, 1), bytes(args, 2))
 	case "curveDerive":
 		return answered(ergo.CurveDerive(bytes(args, 0), bytes(args, 1)))
-	case "totpConstants.secretSize":
+	case "totp_constants.secret_size":
 		return ergo.TOTPSecretSize, nil
-	case "totpConstants.algorithm":
+	case "totp_constants.algorithm":
 		return ergo.TOTPAlgorithm, nil
-	case "totpConstants.codeLength":
+	case "totp_constants.code_length":
 		return ergo.TOTPCodeLength, nil
-	case "totpConstants.period":
+	case "totp_constants.period":
 		return ergo.TOTPPeriod, nil
-	case "totpConstants.window":
+	case "totp_constants.window":
 		return ergo.TOTPWindow, nil
 	case "isTotpSecret":
 		return ergo.IsTOTPSecret(text(args, 0)), nil

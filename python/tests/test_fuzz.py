@@ -34,10 +34,10 @@ from zootella.ergo import (
     tick_to_text,
 )
 
-seconds = float(os.environ.get("ERGO_FUZZ", "0"))
+FUZZ_SECONDS = float(os.environ.get("ERGO_FUZZ", "0"))
 
 # centers and radii from the tick's original fuzz test: a broad sweep of decades, leap day, each unit boundary at a narrow and then a wide aperture, and the two edges of the range
-centers = [
+FUZZ_CENTERS = [
     ("2005", 30 * Time.YEAR),
     ("2000feb29", 3 * Time.DAY),
     ("2000", Time.HOUR),
@@ -54,45 +54,45 @@ centers = [
     ("9999dec31", Time.DAY),
 ]
 # the ceiling, so a tick drawn near an edge center stays a tick
-last_tick = text_to_tick("9999dec31.2359.59999")
+TICK_MAX = text_to_tick("9999dec31.2359.59999")
 # a template that says every field of a tick, the weekday among them
-every_field = "Dddd YYYY-MM-DD hh12:mm:ss.ttt AA"
+EVERY_FIELD = "Dddd YYYY-MM-DD hh12:mm:ss.ttt AA"
 
 
-@pytest.mark.skipif(seconds <= 0, reason="set ERGO_FUZZ to a number of seconds")
+@pytest.mark.skipif(FUZZ_SECONDS <= 0, reason="set ERGO_FUZZ to a number of seconds")
 def test_fuzz_tick() -> None:
-    budget = seconds / len(centers)  # seconds to spend on each center
+    budget = FUZZ_SECONDS / len(FUZZ_CENTERS)  # seconds to spend on each center
     cycles = 0
-    for center, radius in centers:
+    for center, radius in FUZZ_CENTERS:
         c = text_to_tick(center)
         stop = time.perf_counter() + budget
         while time.perf_counter() < stop:
             # a random tick within the radius, clamped to the range of ticks
-            t = min(max(c + random.randint(-radius, radius), 0), last_tick)
+            t = min(max(c + random.randint(-radius, radius), 0), TICK_MAX)
             assert text_to_tick(tick_to_text(t)) == t
             assert iso_to_tick(tick_to_iso(t)) == t
             # and say it with every field, as the fuzz across the editions does, which is where what it says gets compared
-            say_tick(t, every_field)
+            say_tick(t, EVERY_FIELD)
             cycles += 1
     print(
-        f"\npython fuzzed {cycles} ticks through both text forms and say_tick in {seconds:g} seconds, {round(cycles / seconds)} a second"
+        f"\npython fuzzed {cycles} ticks through both text forms and say_tick in {FUZZ_SECONDS:g} seconds, {round(cycles / FUZZ_SECONDS)} a second"
     )
 
 
-@pytest.mark.skipif(seconds <= 0, reason="set ERGO_FUZZ to a number of seconds")
+@pytest.mark.skipif(FUZZ_SECONDS <= 0, reason="set ERGO_FUZZ to a number of seconds")
 def test_fuzz_tag() -> None:
     """A hot loop making tags: the smoke test that this edition makes them as fast as it can."""
-    stop = time.perf_counter() + seconds
+    stop = time.perf_counter() + FUZZ_SECONDS
     count = 0
     while time.perf_counter() < stop:
         assert is_tag(tag())
         count += 1
     print(
-        f"\npython made {count} tags in {seconds:g} seconds, {round(count / seconds)} a second, each checked with is_tag"
+        f"\npython made {count} tags in {FUZZ_SECONDS:g} seconds, {round(count / FUZZ_SECONDS)} a second, each checked with is_tag"
     )
 
 
-@pytest.mark.skipif(seconds <= 0, reason="set ERGO_FUZZ to a number of seconds")
+@pytest.mark.skipif(FUZZ_SECONDS <= 0, reason="set ERGO_FUZZ to a number of seconds")
 def test_fuzz_hash() -> None:
     """Each hash as fast as this edition can, on one mebibyte of random bytes again and again, and once a piece at a time to check it agrees."""
     data = Data(random=Size.MB)
@@ -101,7 +101,7 @@ def test_fuzz_hash() -> None:
         ("sha256", sha256, SHA256),
         ("blake3", blake3, BLAKE3),
     ]
-    share = seconds / len(hashes)  # an even share of the seconds for each hash
+    share = FUZZ_SECONDS / len(hashes)  # an even share of the seconds for each hash
     said = []
     for name, f, hasher in hashes:
         stop = time.perf_counter() + share
@@ -119,28 +119,28 @@ def test_fuzz_hash() -> None:
 
 
 # the names random outlines take, a few of them, blank most of all, so siblings share names and ties come up
-outline_names = ["", "", "", "a", "a", "b", "ab", "a0", "z9"]
+OUTLINE_NAMES = ["", "", "", "a", "a", "b", "ab", "a0", "z9"]
 # and the values, as base16: none most of all, and ones that tie, that begin one another, and that are the characters quoted encoding treats with care, a quote, a space, and a number sign
-outline_values = ["", "", "", "00", "01", "61", "6161", "22", "20", "23"]
+OUTLINE_VALUES = ["", "", "", "00", "01", "61", "6161", "22", "20", "23"]
 # and the characters of a value that reads as text, with the ones a text outline treats with care
-outline_characters = list('ab:# "\t\n')
+OUTLINE_CHARACTERS = list('ab:# "\t\n')
 
 
 def random_value() -> Data:
     """A random value: often one from the list above, sometimes text, sometimes random bytes."""
     r = random.random()
     if r < 0.6:
-        return Data(base16=random.choice(outline_values))
+        return Data(base16=random.choice(OUTLINE_VALUES))
     if r < 0.8:
         return Data(
-            text="".join(random.choices(outline_characters, k=random.randrange(12)))
+            text="".join(random.choices(OUTLINE_CHARACTERS, k=random.randrange(12)))
         )
     return Data(random=random.randrange(40))
 
 
 def random_outline(depth: int) -> Outline:
     """A random outline, its contents nested down at most depth levels."""
-    o = Outline(random.choice(outline_names), random_value())
+    o = Outline(random.choice(OUTLINE_NAMES), random_value())
     if depth > 0:
         for _ in range(random.randrange(5)):
             o.add(random_outline(depth - 1 - random.randrange(2)))
@@ -249,10 +249,10 @@ def mutated_text(s: str) -> str:
     return s[:i] + s[i + 1 :]
 
 
-@pytest.mark.skipif(seconds <= 0, reason="set ERGO_FUZZ to a number of seconds")
+@pytest.mark.skipif(FUZZ_SECONDS <= 0, reason="set ERGO_FUZZ to a number of seconds")
 def test_fuzz_outline() -> None:
     """A random outline round-trips through both forms, and writes the same bytes from any order and any hand-written text."""
-    stop = time.perf_counter() + seconds
+    stop = time.perf_counter() + FUZZ_SECONDS
     cycles = 0
     while time.perf_counter() < stop:
         o = random_outline(5)
@@ -271,14 +271,14 @@ def test_fuzz_outline() -> None:
         assert text_to_outline(sloppy).data().base16() == d.base16(), repr(sloppy)
         cycles += 1
     print(
-        f"\npython fuzzed {cycles} random outlines through both forms, in any order, and as hand-written text, in {seconds:g} seconds, {round(cycles / seconds)} a second"
+        f"\npython fuzzed {cycles} random outlines through both forms, in any order, and as hand-written text, in {FUZZ_SECONDS:g} seconds, {round(cycles / FUZZ_SECONDS)} a second"
     )
 
 
-@pytest.mark.skipif(seconds <= 0, reason="set ERGO_FUZZ to a number of seconds")
+@pytest.mark.skipif(FUZZ_SECONDS <= 0, reason="set ERGO_FUZZ to a number of seconds")
 def test_fuzz_outline_readers() -> None:
     """The readers take only what reads back the same: changed bytes, text, and spans refuse, or read to a form that round-trips."""
-    stop = time.perf_counter() + seconds
+    stop = time.perf_counter() + FUZZ_SECONDS
     cycles = 0
     refused = 0
     while time.perf_counter() < stop:
@@ -323,5 +323,5 @@ def test_fuzz_outline_readers() -> None:
             ), x.base16()
         cycles += 1
     print(
-        f"\npython changed {cycles} random outlines' bytes and text, and read random spans, in {seconds:g} seconds, {round(cycles / seconds)} a second, and the readers refused {refused} of the {cycles * 3}"
+        f"\npython changed {cycles} random outlines' bytes and text, and read random spans, in {FUZZ_SECONDS:g} seconds, {round(cycles / FUZZ_SECONDS)} a second, and the readers refused {refused} of the {cycles * 3}"
     )

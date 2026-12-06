@@ -1,5 +1,5 @@
 [
-  {"function": "tagLength", "input": [], "output": 21, "note": "nanoid's default: long enough to be unique, short enough to be reasonable"},
+  {"function": "tag_length", "input": [], "output": 21, "note": "nanoid's default: long enough to be unique, short enough to be reasonable"},
   {"function": "isTag", "input": ["AgKxru95C7jFp5iPuK9O7"], "output": true, "note": "exactly 21 letters and numerals"},
   {"function": "isTag", "input": ["21j3i1DJMw6JPkxYgTt1B"], "output": true, "note": "another one"},
   {"function": "isTag", "input": ["AgKxru95C7jFp5iPuK9O7b"], "output": false, "note": "too long"},

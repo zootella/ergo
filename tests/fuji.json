@@ -1,8 +1,8 @@
 [
-  {"function":"hashProtocol.pieces.title","input":[],"output":"Fuji.Pieces.SHA256.4MiB.","note":"the piece hash names itself, the hash, and the size of a piece"},
-  {"function":"hashProtocol.pieces.size","input":[],"output":4194304,"note":"4 MiB, which hashes in about 10ms, like an animation frame"},
-  {"function":"hashProtocol.tips.title","input":[],"output":"Fuji.Tips.SHA256.4KiB.","note":"and the tip hash, the size of a stripe"},
-  {"function":"hashProtocol.tips.size","input":[],"output":4096,"note":"4 KiB, the cluster and sector size of NTFS and the block size of APFS"},
+  {"function":"hash_protocol.pieces.title","input":[],"output":"Fuji.Pieces.SHA256.4MiB.","note":"the piece hash names itself, the hash, and the size of a piece"},
+  {"function":"hash_protocol.pieces.size","input":[],"output":4194304,"note":"4 MiB, which hashes in about 10ms, like an animation frame"},
+  {"function":"hash_protocol.tips.title","input":[],"output":"Fuji.Tips.SHA256.4KiB.","note":"and the tip hash, the size of a stripe"},
+  {"function":"hash_protocol.tips.size","input":[],"output":4096,"note":"4 KiB, the cluster and sector size of NTFS and the block size of APFS"},
   {"function":"hashMeasure","input":[{"file":15,"unit":4}],"output":{"pieces":4,"complete":3,"fragment":3,"stripes":[[0,15]],"stripeSize":15},"note":"15 bytes at a unit of 4: four units or less, so the tip is the whole file"},
   {"function":"hashMeasure","input":[{"file":16,"unit":4}],"output":{"pieces":4,"complete":4,"fragment":0,"stripes":[[0,16]],"stripeSize":16},"note":"16 bytes at a unit of 4: four units or less, so the tip is the whole file"},
   {"function":"hashMeasure","input":[{"file":17,"unit":4}],"output":{"pieces":5,"complete":4,"fragment":1,"stripes":[[0,4],[8,17]],"stripeSize":13},"note":"17 bytes at a unit of 4: the first, middle, next to last, and last pieces start at 0, 8, 12, and 16"},

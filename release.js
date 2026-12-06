@@ -17,10 +17,10 @@ import {join} from 'node:path'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 
-const root = fileURLToPath(new URL('.', import.meta.url)) // the repository root, where every path and command here starts, wherever node was started
+const repository_root = fileURLToPath(new URL('.', import.meta.url)) // the repository root, where every path and command here starts, wherever node was started
 
 // the five files that hold the version, which are all the release commit changes
-const versionFiles = [
+const version_files = [
 	'javascript/package.json',
 	'python/pyproject.toml',
 	'python/uv.lock', // uv records the project's own version beside its dependencies
@@ -58,13 +58,13 @@ async function main() {
 	// set the version, and confirm the five files changed and nothing else did
 	writeVersion(version)
 	let changed = capture('git diff --name-only').split('\n')
-	if (changed.sort().join() != [...versionFiles].sort().join()) {
+	if (changed.sort().join() != [...version_files].sort().join()) {
 		throw new Error(`setting the version changed ${changed.join(', ')}`)
 	}
 	if (readVersion() != version) throw new Error(`the five files don't all say ${version}`)
 
 	// commit, tag, and push the two at once, so GitHub never has one without the other
-	run('git commit --quiet --message', `ergo ${version}`, '--', ...versionFiles)
+	run('git commit --quiet --message', `ergo ${version}`, '--', ...version_files)
 	run(`git tag ${tag}`)
 	run(`git push --quiet --atomic origin main ${tag}`)
 
@@ -80,7 +80,7 @@ async function main() {
 
 // the version all five files hold; a release starts from their agreement, since the last one left them so, and checks it again after writing the next
 function readVersion() {
-	let text = path => readFileSync(join(root, path), 'utf8')
+	let text = path => readFileSync(join(repository_root, path), 'utf8')
 	let manifest = /^version = "(.+)"$/m // the first version line in a toml manifest is the package's own, since dependencies give theirs inline
 	let lock = /name = "zootella-ergo"\nversion = "(.+)"/ // ergo's own entry in a lockfile
 	let versions = [
@@ -110,7 +110,7 @@ function nextVersion(current, argument) {
 function writeVersion(version) {
 	capture(`npm version ${version} --prefix javascript --no-git-tag-version`) // npm's command, which pnpm hands its own version command to anyway
 	capture(`uv version ${version} --directory python --offline --no-sync`) // sets pyproject.toml and updates uv.lock
-	let manifest = join(root, 'rust/Cargo.toml') // cargo has no command that sets a version, so its line is replaced here, and cargo updates its lockfile to match
+	let manifest = join(repository_root, 'rust/Cargo.toml') // cargo has no command that sets a version, so its line is replaced here, and cargo updates its lockfile to match
 	let text = readFileSync(manifest, 'utf8')
 	writeFileSync(manifest, text.replace(/^version = ".+"$/m, `version = "${version}"`))
 	capture('cargo update --manifest-path rust/Cargo.toml --workspace --offline')
@@ -142,18 +142,18 @@ Three ways to run a command, each from the root. Each takes a command line as te
 // run a command and return what it printed, trimmed, which also keeps its output out of the terminal; failing throws with the command's own complaint
 function capture(line, ...more) {
 	let [command, ...args] = line.split(' ')
-	let options = {cwd: root, encoding: 'utf8', stdio: 'pipe'}
+	let options = {cwd: repository_root, encoding: 'utf8', stdio: 'pipe'}
 	return execFileSync(command, [...args, ...more], options).trim()
 }
 // run a command with its output in the terminal; failing throws
 function run(line, ...more) {
 	let [command, ...args] = line.split(' ')
-	execFileSync(command, [...args, ...more], {cwd: root, stdio: 'inherit'})
+	execFileSync(command, [...args, ...more], {cwd: repository_root, stdio: 'inherit'})
 }
 // run a command with its output in the terminal, and say whether it succeeded, for a command whose failure is an answer rather than trouble
 function succeeds(line, ...more) {
 	let [command, ...args] = line.split(' ')
-	let options = {cwd: root, stdio: 'inherit'}
+	let options = {cwd: repository_root, stdio: 'inherit'}
 	return spawnSync(command, [...args, ...more], options).status == 0
 }
 

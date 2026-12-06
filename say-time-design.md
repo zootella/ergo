@@ -50,7 +50,7 @@ There's no day of the year and no week of the year. Leaving them out keeps `YYYY
 
 A name comes out in the case of its tag: `MMMM` writes AUGUST, `Mmmm` writes August, and `mmmm` writes august. The tag looks like its output, which is Oracle's old idea. The cost is that every other system's `MMMM` writes "August", so habit gets AUGUST the first time. That mistake is loud, not silent.
 
-The names are exported as `monthNames` and `dayNames`, whole and in title case, the way a sentence writes them, so code only ever needs uppercase or lowercase to get the other two. Every short name in English is the first three letters of the whole one, so one list makes every form, and the tick's short form clips its `jan` through `dec` from the same list. They're frozen, so no caller can change them under ergo. Sunday comes first in every edition, the way JavaScript and Go count. Python's own `weekday()` starts with Monday, so a Python caller who wants the week the other three keep gets it from ergo. That's a feature.
+The names are exported as `month_names` and `day_names`, whole and in title case, the way a sentence writes them, so code only ever needs uppercase or lowercase to get the other two. Every short name in English is the first three letters of the whole one, so one list makes every form, and the tick's short form clips its `jan` through `dec` from the same list. They're frozen, so no caller can change them under ergo. Sunday comes first in every edition, the way JavaScript and Go count. Python's own `weekday()` starts with Monday, so a Python caller who wants the week the other three keep gets it from ergo. That's a feature.
 
 ### One pass, and no escaping
 

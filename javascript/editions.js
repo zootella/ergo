@@ -5,10 +5,10 @@ import {createInterface} from 'node:readline'
 import {fileURLToPath} from 'node:url'
 import {dirname, join} from 'node:path'
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..') // the repository root, which holds the four edition directories
+const repository_root = join(dirname(fileURLToPath(import.meta.url)), '..') // the repository root, which holds the four edition directories
 
 // how to launch each foreign driver; each command compiles on first use, and the toolchain caches it after that
-const commands = {
+const driver_commands = {
 	python: {
 		command: 'uv',
 		args: ['run', '--quiet', 'python', '-m', 'zootella.ergo.driver'], // in the edition's own environment, which has its dependency, blake3, and the edition itself installed
@@ -18,27 +18,27 @@ const commands = {
 	go: {command: 'go', args: ['run', './cmd/driver'], cwd: 'go'},
 }
 
-const names = ['javascript', 'python', 'rust', 'go'] // every edition, in the order the suite drives them
+const edition_names = ['javascript', 'python', 'rust', 'go'] // every edition, in the order the suite drives them
 
 // the editions a run drives: all four, or just the ones ERGO_EDITIONS names, like ERGO_EDITIONS=javascript,python, so a family's vectors can be proven against one edition before the others are written
 // a name that isn't an edition throws, so a typo can't quietly turn an edition off
 export function chosenEditions() {
 	let s = process.env.ERGO_EDITIONS
-	if (!s) return names
+	if (!s) return edition_names
 	let chosen = s.split(',').map(name => name.trim())
 	for (let name of chosen) {
-		if (!names.includes(name)) {
-			throw new Error(`ERGO_EDITIONS names ${JSON.stringify(name)}, which isn't one of ${names.join(', ')}`)
+		if (!edition_names.includes(name)) {
+			throw new Error(`ERGO_EDITIONS names ${JSON.stringify(name)}, which isn't one of ${edition_names.join(', ')}`)
 		}
 	}
-	return names.filter(name => chosen.includes(name)) // in the usual order, however they were written
+	return edition_names.filter(name => chosen.includes(name)) // in the usual order, however they were written
 }
 
 // start the chosen editions and return them, like {javascript, python, rust, go}; each is an object whose functions are ergo's, returning promises
 export async function startEditions(chosen = chosenEditions()) {
 	let editions = {}
 	if (chosen.includes('javascript')) editions.javascript = edition((name, args) => call(name, args), () => {})
-	for (let [name, c] of Object.entries(commands)) {
+	for (let [name, c] of Object.entries(driver_commands)) {
 		if (chosen.includes(name)) editions[name] = await startDriver(name, c)
 	}
 	return editions
@@ -65,7 +65,7 @@ function edition(send, stop) {
 // spawn a foreign driver and return it as an edition
 async function startDriver(name, c) {
 	let child = spawn(c.command, c.args, {
-		cwd: join(root, c.cwd),
+		cwd: join(repository_root, c.cwd),
 		env: {...process.env, ...c.env},
 		stdio: ['pipe', 'pipe', 'inherit'], // we write requests, read responses, and let the toolchain's errors through to the console
 	})

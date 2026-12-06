@@ -202,7 +202,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 # There are three ranges, each with its pair, and all three stop at the same ceiling. An int is any integer in the range, negatives included. An int0 is zero or more, like a count, a size, or a tick. An int1 is one or more, like a quantity, or the tick of something that happened. They're checked at runtime by type and value together, the way a language with range types would declare them. Every check returns the value it was given, to check and use it in one place; never test that return, as check_int0(0) is 0.
 
 # the largest integer a double holds along with every integer below it
-_int_ceiling = 2**53 - 1
+_INT_CEILING = 2**53 - 1
 
 
 def is_int(i: object) -> bool:
@@ -211,7 +211,7 @@ def is_int(i: object) -> bool:
     return (
         isinstance(i, int)
         and not isinstance(i, bool)
-        and -_int_ceiling <= i <= _int_ceiling
+        and -_INT_CEILING <= i <= _INT_CEILING
     )
 
 
@@ -282,7 +282,7 @@ def _read_int(s: object) -> int | None:
 # The two characters are worth knowing by name. Next line is a line break from IBM's mainframes, whose EBCDIC text ends each line with it, and Unicode gave it a place so that text could come over and go back. Nobody types it, and a browser never makes it. Its usual accident is the byte 0x85, the ellipsis in Windows-1252, read as Latin-1 instead, and browsers read anything labeled Latin-1 as Windows-1252. So it turns up only in old data, from a mainframe or from server code that decodes with a true Latin-1, like Python's own latin-1 codec. The byte order mark is common. It sits invisibly at the very start of a file to say how the file is encoded, and Excel's CSV export and older Windows tools write one. The web platform drops it whenever it decodes text, in fetch, TextDecoder, and a File's text, but Python's open with an encoding of utf-8 and bytes' decode keep it, unless asked for utf-8-sig, and so does a Data, so that bytes and text round-trip exactly. A server that reads an uploaded spreadsheet's bytes and splits its first line finds the mark in front of the first column's name, and trim leaves it there, as Python's own strip does. So code that reads files from people should take off a leading byte order mark on purpose.
 
 # unicode's White_Space list, all 25, written out by code point, since python's own str.isspace and str.strip also count the four separator controls, U+001C through U+001F, which unicode doesn't
-_whitespace = "".join(
+_WHITESPACE = "".join(
     chr(c)
     for c in (
         # tab, line feed, vertical tab, form feed, and carriage return
@@ -367,18 +367,18 @@ def check_text(s: str) -> str:
 def trim(s: str) -> str:
     """Take whitespace off both ends of s, by Unicode's list, which differs from Python's own strip at the four separator controls, as the essay above says."""
     # strip given a list takes off exactly those characters, from both ends
-    return check_string(s).strip(_whitespace)
+    return check_string(s).strip(_WHITESPACE)
 
 
 # [0-9] rather than \d, which would admit other scripts' digits
-_numerals_pattern = re.compile(r"[0-9]+")
+_NUMERALS_PATTERN = re.compile(r"[0-9]+")
 
 
 def is_numerals(s: object, length: int | None = None) -> bool:
     """True if s is not blank and only numerals 0-9, can start 0; with a length, s must also be exactly that long. Never raises."""
     if not is_text(s):
         return False  # Blank or not a string.
-    if not _numerals_pattern.fullmatch(s):
+    if not _NUMERALS_PATTERN.fullmatch(s):
         return False  # Not all numerals.
     return length is None or len(s) == length  # Required length wrong.
 
@@ -489,7 +489,7 @@ def deindent(s: str) -> str:
     # temporarily normalize newlines to just \n, and split into lines there, rather than with splitlines, which would also break at the next line control, the form feed, and the line separators, which stay inside a line here
     lines = re.sub(r"\r\n|\r|\n", "\n", s).split("\n")
     # replace tabs at the start with two spaces, and take whitespace off the end
-    lines = [_tabs_to_spaces(line).rstrip(_whitespace) for line in lines]
+    lines = [_tabs_to_spaces(line).rstrip(_WHITESPACE) for line in lines]
     # remove blank lines from the start and end; blank lines in the middle stay
     lines = "\n".join(lines).strip("\n").split("\n")
 
@@ -521,7 +521,7 @@ class Size:
 
 
 # each 1024 of the one before, labeled the everyday way; bytes come before these, and are the one unit that pluralizes
-_size_units = [" KB", " MB", " GB", " TB", " PB", " EB", " ZB", " YB"]
+_SIZE_UNITS = [" KB", " MB", " GB", " TB", " PB", " EB", " ZB", " YB"]
 
 
 def say_size4(n: int) -> str:
@@ -534,7 +534,7 @@ def say_size4(n: int) -> str:
     if n <= 9999:  # at most four digits of bytes; singular only for exactly one
         return f"{n} byte{'' if n == 1 else 's'}"
     w = n  # whole units of the unit we're counting in
-    for unit in _size_units:
+    for unit in _SIZE_UNITS:
         w //= Size.KB  # count in the next unit up
         if w <= 9999:
             return f"{w}{unit}"  # fits in four digits, so this is the unit to say it in
@@ -571,7 +571,7 @@ class Time:
 # A unit only counts right after a #, so words and numbers around the tags pass through as they are: "about # days ago" says "about 3 days ago", and the d in "and" is only a letter. Only those exact spellings count, so a mix like hOURS is the tag h and then text, the way #hiring is. Whatever isn't a tag is written as it is, with no escaping and nothing refused, so a broken template writes text that's only wrong. The span is what must be right: a number of milliseconds within the integer ceiling, and anything else raises. A fraction of a millisecond, like the one time.time() * 1000 carries, drops away toward zero, so the sign stays with the size; nothing reads this text back, so there's no exactness to keep. That means the say functions take a number like 1.5 that is_int refuses, since an integer to carry has no fraction; to ask first about a span that might have one, ask is_int about math.trunc of it. A negative span says its size with a minus sign in front of everything, like "-2 hours 5 minutes", unless what it says is zero.
 
 # each unit's words, whole and short, to the size of the unit in milliseconds, which is also how the code tells units apart; each longer word comes before its prefixes, since the first that matches wins, and a template writes each in lowercase, title case, or all capitals
-_duration_units = {
+_DURATION_UNITS = {
     "years": Time.YEAR,
     "yrs": Time.YEAR,
     "yr": Time.YEAR,
@@ -598,9 +598,9 @@ _duration_units = {
     "s": Time.SECOND,
 }
 # a #, a fraction for seconds, any whitespace, and the run of english letters after them, where say_duration looks for a unit's word;
-# the whitespace is _whitespace, unicode's list, since \s and str.isspace also count four separators unicode doesn't
-_duration_tags = re.compile(
-    r"#(\.#{1,3})?([" + re.escape(_whitespace) + r"]*)([A-Za-z]*)"
+# the whitespace is _WHITESPACE, unicode's list, since \s and str.isspace also count four separators unicode doesn't
+_DURATION_TAG_PATTERN = re.compile(
+    r"#(\.#{1,3})?([" + re.escape(_WHITESPACE) + r"]*)([A-Za-z]*)"
 )
 
 
@@ -613,7 +613,7 @@ def say_duration(span: float, template: str) -> str:
     texts = []  # the text before each tag, and then the text after the last one
     tags = []  # each tag's unit, the whitespace and word it was written with, and how many digits of a second it wants
     at = 0  # where the text not yet cut begins
-    for match in _duration_tags.finditer(template):
+    for match in _DURATION_TAG_PATTERN.finditer(template):
         fraction, whitespace, letters = match.groups()
         found = _duration_word(letters)
         if found is None:
@@ -685,7 +685,7 @@ def say_duration(span: float, template: str) -> str:
 
 def _duration_word(letters: str) -> tuple[str, int] | None:
     """The word as written and its unit, for the unit a run of letters starts with, spelled exactly in lowercase, title case, or all capitals, like days, Days, or DAYS, trying each longer word before its prefixes; or None."""
-    for word, unit in _duration_units.items():
+    for word, unit in _DURATION_UNITS.items():
         for spelling in (word, word[0].upper() + word[1:], word.upper()):
             if letters.startswith(spelling):
                 return spelling, unit
@@ -772,8 +772,8 @@ def say_time_race(span: float) -> str:
 #
 # Every function that takes a tick raises on a number that isn't one, because a caller handing it one has a bug. A number from outside, like a system clock or a file's modified time, isn't the caller's to vouch for, so is_tick asks about it first, and asking never raises; once is_tick says yes, nothing here raises on that tick. check_tick is the guard that enforces the same answer, and it's the gate every function here goes through.
 
-_last_tick = 253402300799999  # the last millisecond of 9999, which keeps a year at four digits in every edition
-_epoch = datetime(1970, 1, 1, tzinfo=UTC)  # tick zero
+_TICK_MAX = 253402300799999  # the last millisecond of 9999, which keeps a year at four digits in every edition
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)  # tick zero
 # the months of the year and the days of the week, whole and in title case the way a sentence writes them, so a caller clips and then needs only upper() or lower() for the other two cases
 # in english, each short name is the first three letters, like "Aug" and "Thu", which the short form and say_tick both clip out; tuples, so no caller can change them under either
 MONTH_NAMES = (
@@ -800,9 +800,9 @@ DAY_NAMES = (
     "Saturday",
 )
 # the short form's month names, clipped and lowercased once from MONTH_NAMES, like "aug"
-_short_months = tuple(name[:3].lower() for name in MONTH_NAMES)
+_SHORT_MONTHS = tuple(name[:3].lower() for name in MONTH_NAMES)
 # the one shape of the iso form; [0-9] rather than \d, which would admit other scripts' digits
-_iso_pattern = re.compile(
+_ISO_PATTERN = re.compile(
     r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})\.([0-9]{3})Z"
 )
 
@@ -810,7 +810,7 @@ _iso_pattern = re.compile(
 def is_tick(t: object) -> bool:
     """True if t is a tick, an integer from zero through the last millisecond of 9999; never raises, so a number from outside can be asked about first."""
     # a bool is an int in python, and never a tick
-    return isinstance(t, int) and not isinstance(t, bool) and 0 <= t <= _last_tick
+    return isinstance(t, int) and not isinstance(t, bool) and 0 <= t <= _TICK_MAX
 
 
 def check_tick(t: int) -> int:
@@ -823,7 +823,7 @@ def check_tick(t: int) -> int:
 def _split_tick(t: int) -> datetime:
     """The utc moment a tick names, or raise because the caller handed us something that isn't a tick."""
     # exact, since timedelta keeps whole milliseconds as integers
-    return _epoch + timedelta(milliseconds=check_tick(t))
+    return _EPOCH + timedelta(milliseconds=check_tick(t))
 
 
 def _join_tick(y: int, m: int, d: int, h: int, i: int, ms: int) -> int | None:
@@ -836,8 +836,8 @@ def _join_tick(y: int, m: int, d: int, h: int, i: int, ms: int) -> int | None:
         moment = datetime(y, m, d, h, i, tzinfo=UTC)
     except ValueError:  # the platform speaks exceptions for a day that doesn't exist; we answer with a value
         return None
-    t = (moment - _epoch) // timedelta(milliseconds=1) + ms
-    return t if t <= _last_tick else None
+    t = (moment - _EPOCH) // timedelta(milliseconds=1) + ms
+    return t if t <= _TICK_MAX else None
 
 
 def tick_to_iso(t: int) -> str:
@@ -849,7 +849,7 @@ def tick_to_iso(t: int) -> str:
 def iso_to_tick(s: str) -> int:
     """Read the iso form back to its tick, or raise because the text isn't exactly what a tick writes."""
     # fullmatch rather than match with $, which would forgive a trailing newline
-    m = _iso_pattern.fullmatch(s)
+    m = _ISO_PATTERN.fullmatch(s)
     t = (
         _join_tick(
             *(int(g) for g in m.groups()[:5]), int(m.group(6)) * 1000 + int(m.group(7))
@@ -880,7 +880,7 @@ def tick_to_text(t: int) -> str:
         depth = 5
     text = str(d.year)
     if depth >= 1:
-        text += _short_months[d.month - 1]  # the short name in lowercase, like "aug"
+        text += _SHORT_MONTHS[d.month - 1]  # the short name in lowercase, like "aug"
     if depth >= 2:
         text += str(d.day)
     if depth >= 3:
@@ -913,9 +913,9 @@ def _parse_text(s: str) -> int | None:
         return None
     y, m, d, h, i, ms = int(p1[:4]), 1, 1, 0, 0, 0
     if len(p1) >= 7:
-        if p1[4:7] not in _short_months:
+        if p1[4:7] not in _SHORT_MONTHS:
             return None
-        m = _short_months.index(p1[4:7]) + 1
+        m = _SHORT_MONTHS.index(p1[4:7]) + 1
     if len(p1) >= 8:
         if not is_numerals(p1[7:]):
             return None
@@ -950,7 +950,7 @@ def _parse_text(s: str) -> int | None:
 # Some things are left out on purpose. There's no reader, since the two forms above are for reading. There's no two-digit year. There are no time zones: say_tick writes the fields of the tick it's given as they fall in UTC, and works the same for a moment anywhere on earth. Keep times in UTC, and if a person should see their own wall clock, shift the tick by their offset at the very end, just before saying it. And there's no localization: the names are English, the same everywhere, and a page that wants its reader's language can hand the tick to the browser's Intl.
 
 # every tag, each longer one before its prefixes, since alternation takes the first that matches at a position rather than the longest
-_say_tags = re.compile(
+_SAY_TAG_PATTERN = re.compile(
     r"YYYY|MMMM|Mmmm|mmmm|MMM|Mmm|mmm|MM|M|DDDD|Dddd|dddd|DDD|Ddd|ddd|DD|D|hh12|hh24|h12|h24|mm|ss|ttt|tt|t|AA|aa|A|a"
 )
 
@@ -960,7 +960,7 @@ def say_tick(t: float, template: str) -> str:
     d = _split_tick(_whole_tick(t))
     _check_template(template)
     # one pass over the template; each value goes to the output and is never read again
-    return _say_tags.sub(lambda m: _say_tag(d, m.group()), template)
+    return _SAY_TAG_PATTERN.sub(lambda m: _say_tag(d, m.group()), template)
 
 
 def _whole_tick(t: object) -> int:
@@ -1047,11 +1047,11 @@ def _case_like(word: str, tag: str) -> str:
 TAG_LENGTH = 21
 
 # letters and numerals only, so a double-click selects the whole tag; nanoid's default alphabet also has - and _
-_tag_alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-_tag_pattern = re.compile(r"[0-9A-Za-z]+")
-_tag_mask = 63  # the alphabet has 62 characters; 63 is the smallest all-ones mask that covers them
+_TAG_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+_TAG_PATTERN = re.compile(r"[0-9A-Za-z]+")
+_TAG_MASK = 63  # the alphabet has 62 characters; 63 is the smallest all-ones mask that covers them
 # random bytes per draw; 1.6 is nanoid's margin so one draw almost always suffices
-_tag_step = math.ceil(1.6 * _tag_mask * TAG_LENGTH / len(_tag_alphabet))
+_TAG_STEP = math.ceil(1.6 * _TAG_MASK * TAG_LENGTH / len(_TAG_ALPHABET))
 
 
 def tag() -> str:
@@ -1060,11 +1060,11 @@ def tag() -> str:
     tag = ""
     while True:
         # one call to the operating system per draw, rather than one per character, which was 14 times slower
-        for b in secrets.token_bytes(_tag_step):
-            i = b & _tag_mask  # 0 through 63
-            if i < len(_tag_alphabet):
+        for b in secrets.token_bytes(_TAG_STEP):
+            i = b & _TAG_MASK  # 0 through 63
+            if i < len(_TAG_ALPHABET):
                 # 62 and 63 fall past the end; skipping them keeps the distribution uniform
-                tag += _tag_alphabet[i]
+                tag += _TAG_ALPHABET[i]
             if len(tag) == TAG_LENGTH:
                 return tag
 
@@ -1075,7 +1075,7 @@ def is_tag(s: object) -> bool:
     return (
         isinstance(s, str)
         and len(s) == TAG_LENGTH
-        and _tag_pattern.fullmatch(s) is not None
+        and _TAG_PATTERN.fullmatch(s) is not None
     )
 
 
@@ -1231,7 +1231,7 @@ def _check_data(d: object) -> Data:
 def _check_count(n: object) -> int:
     """A guard: pass a count through, zero or more within the integer ceiling, or raise; a bool is an int in python, and never a count."""
     # is_int0(n), the question a caller asks first, written out here since a call in python costs more than the question
-    if not (isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= _int_ceiling):
+    if not (isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= _INT_CEILING):
         raise ValueError(f"not a count: {n!r}")
     return n
 
@@ -1321,7 +1321,9 @@ def _base32_to_bytes(s: str) -> bytes:
 # Why so many different encoding formats? base16 is good because it's simple, standard, and you can see the bytes. base32 is shorter, double-clickable, and always the same length, good for storing hash values in the database. base62 is shorter and double-clickable, good for bytes in the query string of api calls and the location bar the user might see. base64 is about the same length, standard, but not double-clickable, included here for completeness.
 
 # narrow characters in popular spots, for data
-_alphabet62_stream = "1023456789ABCDEFIGHJKLMNOPQRSTUVjWXYZabcdefghkmnlopqrstuvwxyzi"
+_BASE62_STREAM_ALPHABET = (
+    "1023456789ABCDEFIGHJKLMNOPQRSTUVjWXYZabcdefghkmnlopqrstuvwxyzi"
+)
 #                     ^               ^               ^               ^            ^
 #                     1               I               j               l            i  moved characters
 #                     0               16              32              48           61  to these indices
@@ -1354,11 +1356,11 @@ def _bytes_to_base62(a: Buffer) -> str:
         # describe the 6 bits with a numeral or letter, 111100 is 60, if 61 move forward 4, not 6
         if code < 61:
             # 000000 0 through 111100 60 append character at that index
-            s.append(_alphabet62_stream[code])
+            s.append(_BASE62_STREAM_ALPHABET[code])
             i += 6
         else:
             # 111101 61, 111110 62, and 111111 63 append 'i' and move past '1111'
-            s.append(_alphabet62_stream[61])
+            s.append(_BASE62_STREAM_ALPHABET[61])
             i += 4
     return "".join(s)
 
@@ -1371,7 +1373,7 @@ def _base62_to_bytes(s: str) -> bytes:
     hold = 0
     bits = 0  # the number of bits stored in the right side of hold right now
     for c in s:
-        code = _alphabet62_stream.find(c)
+        code = _BASE62_STREAM_ALPHABET.find(c)
         if code < 0:
             raise ValueError(f"not base62: {s!r}")
 
@@ -1397,20 +1399,20 @@ def _base62_to_bytes(s: str) -> bytes:
 
 
 # Ascii order, for integers, below.
-_alphabet62_int = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+_BASE62_INT_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 
 def int_to_base62(i: int) -> str:
     """Express integers the user may see, like a tick count in the location bar, in base62."""
     check_int0(i)
     if i == 0:
-        return _alphabet62_int[0]
+        return _BASE62_INT_ALPHABET[0]
     remaining = i
     s = ""
     while remaining > 0:
         # Loop until there's no quantity remaining to encode.
         # Prefix s with the character the distance into alphabet of the base62 remainder.
-        s = _alphabet62_int[remaining % 62] + s
+        s = _BASE62_INT_ALPHABET[remaining % 62] + s
         remaining //= 62  # Move 62x larger.
     return s
 
@@ -1420,7 +1422,7 @@ def base62_to_int(s: str) -> int:
     check_text(s)
     i = 0
     for c in s:
-        i = i * 62 + _alphabet62_int.find(c)
+        i = i * 62 + _BASE62_INT_ALPHABET.find(c)
     if not is_int0(i) or int_to_base62(i) != s:
         # Perform round-trip check.
         raise ValueError(f"not an integer in base62: {s!r}")
@@ -1534,12 +1536,12 @@ def hash_text(s: str) -> str:
 HASH_SIZE = 32  # The SHA-256 hash value is 32 bytes.
 HASH_LENGTH = 52  # Which is 52 characters in base 32 without padding.
 # 52 base32 characters hold 260 bits and a hash is 256, so the last character's four spare bits must be zero, leaving it A or Q.
-_hash_pattern = re.compile(rf"[A-Z2-7]{{{HASH_LENGTH - 1}}}[AQ]")
+_HASH_PATTERN = re.compile(rf"[A-Z2-7]{{{HASH_LENGTH - 1}}}[AQ]")
 
 
 def is_hash(s: object) -> bool:
     """True if s is what a SHA-256 hash looks like in base32, a direct test with no decode. Never raises."""
-    return isinstance(s, str) and _hash_pattern.fullmatch(s) is not None
+    return isinstance(s, str) and _HASH_PATTERN.fullmatch(s) is not None
 
 
 def check_hash(s: str) -> str:
@@ -1878,13 +1880,13 @@ def hash_stream(
 # - Outlines are short packets, not bulk storage. A typical outline is well under 8 KB as binary.
 # - Outlines must be strict trees. No cycles, no shared subtrees--the same outline instance appearing in two places is refused when it's written or sorted. This matches the text form, which has no way to express sharing.
 
-_outline_name_pattern = re.compile(r"[a-z0-9]*")
+_OUTLINE_NAME_PATTERN = re.compile(r"[a-z0-9]*")
 
 
 def is_outline_name(s: object) -> bool:
     """True if s is a name an outline can have: lowercase letters and numerals, or blank; never raises, so a name from outside can be asked about first."""
     # fullmatch rather than match with $, which would accept a trailing newline
-    return is_string(s) and _outline_name_pattern.fullmatch(s) is not None
+    return is_string(s) and _OUTLINE_NAME_PATTERN.fullmatch(s) is not None
 
 
 def check_outline_name(s: str) -> str:
@@ -2596,7 +2598,7 @@ def quoted_to_data(s: str) -> Data:
 
 
 # the characters of lowercase base16, which is all quoted encoding takes outside quotes
-_base16_digits = "0123456789abcdef"
+_BASE16_ALPHABET = "0123456789abcdef"
 
 
 def _quoted_bytes(s: str) -> bytes | None:
@@ -2625,7 +2627,7 @@ def _quoted_bytes(s: str) -> bytes | None:
                 return None  # a lone base16 digit with no pair is invalid
             c0 = s[i]
             c1 = s[i + 1]
-            if c0 not in _base16_digits or c1 not in _base16_digits:
+            if c0 not in _BASE16_ALPHABET or c1 not in _BASE16_ALPHABET:
                 return None  # lowercase base16 only
             b.append(int(c0 + c1, 16))
             i += 2
@@ -2761,20 +2763,20 @@ def check_same_text(s1: str, s2: str) -> None:
 # password
 
 # How many characters a password could be drawing from if it has any lowercase letter.
-_password_pool_lower = 26
-_password_pool_upper = 26  # Any uppercase letter.
-_password_pool_numerals = 10  # Any numeral.
+_PASSWORD_POOL_LOWER = 26
+_PASSWORD_POOL_UPPER = 26  # Any uppercase letter.
+_PASSWORD_POOL_NUMERALS = 10  # Any numeral.
 # Anything else; we assume a dozen different likely "special characters" like ~!@#$...
-_password_pool_other = 12
+_PASSWORD_POOL_OTHER = 12
 
 
 def password_bits(s: str) -> int:
     """Roughly how many bits of strength a password has, from the variety of its characters and its length; the caller decides how many is enough."""
     check_string(s)
-    lower = _password_pool_lower if re.search(r"[a-z]", s) else 0
-    upper = _password_pool_upper if re.search(r"[A-Z]", s) else 0
-    numerals = _password_pool_numerals if re.search(r"[0-9]", s) else 0
-    other = _password_pool_other if re.search(r"[^a-zA-Z0-9]", s) else 0
+    lower = _PASSWORD_POOL_LOWER if re.search(r"[a-z]", s) else 0
+    upper = _PASSWORD_POOL_UPPER if re.search(r"[A-Z]", s) else 0
+    numerals = _PASSWORD_POOL_NUMERALS if re.search(r"[0-9]", s) else 0
+    other = _PASSWORD_POOL_OTHER if re.search(r"[^a-zA-Z0-9]", s) else 0
     # Add up the pools this password draws from.
     pool = lower + upper + numerals + other
     # Length is in UTF-16 code units in every edition, so a character outside the basic plane counts as two; python counts code points, so count the units of the text's UTF-16 form.
@@ -2783,8 +2785,8 @@ def password_bits(s: str) -> int:
     return math.floor(length * math.log2(max(pool, 1)))
 
 
-_password_salt_size = 16  # PBKDF2 uses 16 bytes of salt.
-_password_hash_size = 32  # And produces 32 byte values (same as HASH_SIZE).
+_PASSWORD_SALT_SIZE = 16  # PBKDF2 uses 16 bytes of salt.
+_PASSWORD_HASH_SIZE = 32  # And produces 32 byte values (same as HASH_SIZE).
 
 
 def password_hash(password_text: str, iterations: int, salt_data: Data) -> Data:
@@ -2798,7 +2800,7 @@ def password_hash(password_text: str, iterations: int, salt_data: Data) -> Data:
     if iterations > 0xFFFFFFFF:
         # PBKDF2 counts its iterations in 32 bits.
         raise ValueError(f"too many iterations: {iterations}")
-    if _check_data(salt_data).size() != _password_salt_size:
+    if _check_data(salt_data).size() != _PASSWORD_SALT_SIZE:
         raise ValueError(f"salt of {salt_data.size()} bytes")
     # (1) Data uses normalization Form C, canonical composition so if a returning user enters the same characters with a different composition, the bytes in d1 will still match.
     # (2) SHA256 the cleartext password bytes once so the message data we give to PBKDF2 is always the same length; both good form and necessary for a speed measurement made on one password to apply to another.
@@ -2818,7 +2820,7 @@ def _pbkdf2(iterations: int, salt_data: Data, message_data: Data) -> Data:
         message_data.array(),
         salt_data.array(),
         iterations,
-        _password_hash_size,  # 32 bytes, 256 bits.
+        _PASSWORD_HASH_SIZE,  # 32 bytes, 256 bits.
     )
     return Data(array=derived)
 
@@ -2826,9 +2828,9 @@ def _pbkdf2(iterations: int, salt_data: Data, message_data: Data) -> Data:
 # symmetric
 
 # 256-bit AES, only slightly slower than 128, and the strongest ever.
-_symmetric_strength = 256
+_SYMMETRIC_STRENGTH = 256
 # 12 byte initialization vector for AES-GCM, random for each encryption and kept plain with the ciphertext.
-_symmetric_vector_size = 12
+_SYMMETRIC_VECTOR_SIZE = 12
 
 
 def symmetric_make_key() -> Data:
@@ -2854,7 +2856,7 @@ def decrypt_data(key_data: Data, cipher_data: Data) -> Data:
 
 def _symmetric_create_key() -> bytes:
     """A new key from the platform, as its bytes."""
-    return AESGCM.generate_key(bit_length=_symmetric_strength)
+    return AESGCM.generate_key(bit_length=_SYMMETRIC_STRENGTH)
 
 
 def _symmetric_export_key(key: bytes) -> Data:
@@ -2865,7 +2867,7 @@ def _symmetric_export_key(key: bytes) -> Data:
 def _symmetric_import_key(key_data: Data) -> AESGCM:
     """Do this once per script run, not every time a function that needs it is called!"""
     a = _check_data(key_data).array()
-    if len(a) * 8 != _symmetric_strength:
+    if len(a) * 8 != _SYMMETRIC_STRENGTH:
         # The platform would take a shorter key for a weaker AES; we take the one size, and keep the key out of the error.
         raise ValueError(f"key of {len(a)} bytes")
     return AESGCM(a)
@@ -2874,7 +2876,7 @@ def _symmetric_import_key(key_data: Data) -> AESGCM:
 def _symmetric_encrypt(key: AESGCM, plain_data: Data) -> Data:
     """Encrypt with an imported key, answering the initialization vector followed by cipher bytes."""
     # Every encrypt operation has its own initialization vector of 12 secure random bytes.
-    vector = Data(random=_symmetric_vector_size)
+    vector = Data(random=_SYMMETRIC_VECTOR_SIZE)
     plain = _check_data(plain_data).array()
     cipher = Data(array=key.encrypt(vector.array(), plain, None))
     store_bin = Bin(vector.size() + cipher.size())
@@ -2887,8 +2889,8 @@ def _symmetric_encrypt(key: AESGCM, plain_data: Data) -> Data:
 def _symmetric_decrypt(key: AESGCM, store_data: Data) -> Data:
     """Stored data that is initialization vector followed by cipher bytes."""
     # Unpack.
-    vector = _check_data(store_data).clip_view(0, _symmetric_vector_size)
-    cipher = store_data.clip_view(_symmetric_vector_size, store_data.size())
+    vector = _check_data(store_data).clip_view(0, _SYMMETRIC_VECTOR_SIZE)
+    cipher = store_data.clip_view(_SYMMETRIC_VECTOR_SIZE, store_data.size())
     try:
         return Data(array=key.decrypt(vector.array(), cipher.array(), None))
     except InvalidTag:
@@ -2945,15 +2947,15 @@ def _hmac_sign(hash_algorithm: str, secret_data: Data, message_data: Data) -> Da
 # ECDSA and ECDH both use the P-256 curve (~128 bits of security) and SHA-256, and compose with the AES-256-GCM symmetric encryption above (encrypt_data/decrypt_data) for the sign-then-encrypt pattern.
 
 # Each number in a P-256 key or signature is 32 bytes, the 256 bits the curve is named for.
-_curve_number_size = 32
+_CURVE_NUMBER_SIZE = 32
 # The byte that starts a public key, saying the point's x and y both follow in full.
-_curve_point_full = 4
+_CURVE_POINT_FULL = 4
 # 65 bytes: a public key is that starting byte, then x, then y.
-_curve_public_size = 1 + 2 * _curve_number_size
+_CURVE_PUBLIC_SIZE = 1 + 2 * _CURVE_NUMBER_SIZE
 # 97 bytes: a private key is its own public key, then its secret number.
-_curve_private_size = _curve_public_size + _curve_number_size
+_CURVE_PRIVATE_SIZE = _CURVE_PUBLIC_SIZE + _CURVE_NUMBER_SIZE
 # 64 bytes: a signature is two numbers, r and then s.
-_curve_signature_size = 2 * _curve_number_size
+_CURVE_SIGNATURE_SIZE = 2 * _CURVE_NUMBER_SIZE
 
 
 class CurveKeys(NamedTuple):
@@ -2979,9 +2981,9 @@ def curve_sign(key: Data, message_data: Data) -> Data:
     message = _check_data(message_data).array()
     # The platform writes a signature as DER, and ours is the two numbers themselves, r and then s.
     r, s = decode_dss_signature(private_key.sign(message, ec.ECDSA(hashes.SHA256())))
-    b = Bin(_curve_signature_size)
-    b.add(Data(array=r.to_bytes(_curve_number_size, "big")))
-    b.add(Data(array=s.to_bytes(_curve_number_size, "big")))
+    b = Bin(_CURVE_SIGNATURE_SIZE)
+    b.add(Data(array=r.to_bytes(_CURVE_NUMBER_SIZE, "big")))
+    b.add(Data(array=s.to_bytes(_CURVE_NUMBER_SIZE, "big")))
     return b.data()
 
 
@@ -2990,10 +2992,10 @@ def curve_verify(key: Data, signature_data: Data, message_data: Data) -> bool:
     public_key = _curve_import_public(key)
     signature = _check_data(signature_data).array()
     message = _check_data(message_data).array()
-    if len(signature) != _curve_signature_size:
+    if len(signature) != _CURVE_SIGNATURE_SIZE:
         # Not the two numbers a signature is, so not a signature of anything.
         return False
-    n = _curve_number_size
+    n = _CURVE_NUMBER_SIZE
     # The platform reads a signature as DER, so write r and s that way for it.
     der = encode_dss_signature(
         int.from_bytes(signature[:n], "big"), int.from_bytes(signature[n:], "big")
@@ -3026,8 +3028,8 @@ def _curve_make_keys() -> CurveKeys:
         )
     )
     # And it hands out the secret number as an int, which we write in 32 bytes.
-    secret = keys.private_numbers().private_value.to_bytes(_curve_number_size, "big")
-    b = Bin(_curve_private_size)
+    secret = keys.private_numbers().private_value.to_bytes(_CURVE_NUMBER_SIZE, "big")
+    b = Bin(_CURVE_PRIVATE_SIZE)
     b.add(public_key)
     b.add(Data(array=secret))  # The public key, then the secret number.
     return CurveKeys(public_key, b.data())
@@ -3035,7 +3037,7 @@ def _curve_make_keys() -> CurveKeys:
 
 def _curve_import_public(key: Data) -> ec.EllipticCurvePublicKey:
     """Hand a public key's bytes to the platform."""
-    if _check_data(key).size() != _curve_public_size or key.get(0) != _curve_point_full:
+    if _check_data(key).size() != _CURVE_PUBLIC_SIZE or key.get(0) != _CURVE_POINT_FULL:
         # The one form we take: the right size, starting with the byte 4.
         raise ValueError(f"not a public key: {key.base16()}")
     try:
@@ -3047,17 +3049,17 @@ def _curve_import_public(key: Data) -> ec.EllipticCurvePublicKey:
 
 def _curve_import_private(key: Data) -> ec.EllipticCurvePrivateKey:
     """Hand a private key's bytes to the platform, which takes one as its numbers."""
-    n = _curve_number_size
+    n = _CURVE_NUMBER_SIZE
     if (
-        _check_data(key).size() != _curve_private_size
-        or key.get(0) != _curve_point_full
+        _check_data(key).size() != _CURVE_PRIVATE_SIZE
+        or key.get(0) != _CURVE_POINT_FULL
     ):
         # The right size, starting with a public key; and nothing of the key in the error.
         raise ValueError("not a private key")
     a = key.array()
     numbers = ec.EllipticCurvePrivateNumbers(
         # The secret number, after the public key.
-        int.from_bytes(a[_curve_public_size:_curve_private_size], "big"),
+        int.from_bytes(a[_CURVE_PUBLIC_SIZE:_CURVE_PRIVATE_SIZE], "big"),
         ec.EllipticCurvePublicNumbers(
             # Past the byte that starts the public key.
             int.from_bytes(a[1 : 1 + n], "big"),
@@ -3098,12 +3100,12 @@ class TotpConstants:
 # Make sure codes and secret from the page are present and look ok with these helper functions.
 
 # 20 bytes are 160 bits, exactly 32 characters of 5 bits each, with none to spare.
-_totp_secret_pattern = re.compile(r"[A-Z2-7]{32}")
+_TOTP_SECRET_PATTERN = re.compile(r"[A-Z2-7]{32}")
 
 
 def is_totp_secret(s: object) -> bool:
     """True if s is a totp secret, 20 bytes encoded in base 32 like "X7C25WC6CUCF77BO7BOCVUHAZ553UKYA"; never raises."""
-    return isinstance(s, str) and _totp_secret_pattern.fullmatch(s) is not None
+    return isinstance(s, str) and _TOTP_SECRET_PATTERN.fullmatch(s) is not None
 
 
 def check_totp_secret(s: str) -> str:
@@ -3210,7 +3212,7 @@ def totp_validate(secret: Data, code: str, now: int) -> bool:
 
 
 # The standard hashes the count of periods as an 8 byte number.
-_totp_counter_size = 8
+_TOTP_COUNTER_SIZE = 8
 
 
 def totp_generate(secret: Data, now: int) -> str:
@@ -3218,7 +3220,7 @@ def totp_generate(secret: Data, now: int) -> str:
     # Counter: given a number of milliseconds since the start of 1970, generate the 8 bytes to hash.
     period = check_tick(now) // (TotpConstants.PERIOD * Time.SECOND)
     # All 8 bytes, big-endian; the high 4 stay zero until the year 6053, and the count's low 32 bits sit in the last 4.
-    counter = period.to_bytes(_totp_counter_size, "big")
+    counter = period.to_bytes(_TOTP_COUNTER_SIZE, "big")
     array = hmac_sha1(secret, Data(array=counter)).array()
 
     # Truncate: turn the hmac signature into the short code of numerals.
@@ -3247,17 +3249,17 @@ def totp_generate(secret: Data, now: int) -> str:
 #
 # What this does not do is tell a person from a machine. Code written for the purpose hashes far faster than a page can. Hash cash puts a price on bulk abuse; it doesn't stop a determined attacker.
 
-_hash_cash_pepper = "Fuji"  # Prevent 🌈 table attacks.
+_HASH_CASH_PEPPER = "Fuji"  # Prevent 🌈 table attacks.
 # Bytes of random nonce the page makes up, so no two tickets are alike.
-_hash_cash_size = 16
+_HASH_CASH_NONCE_SIZE = 16
 # Leading 0 bits the hash of each puzzle must start with; one more doubles the work.
-_hash_cash_difficulty = 14
+_HASH_CASH_DIFFICULTY = 14
 # Puzzles in a ticket; more makes the time to mine one steadier, and the ticket longer.
-_hash_cash_quantity = 20
+_HASH_CASH_QUANTITY = 20
 # How far the time in a ticket may be from the server's clock, either way; room for the mining, a slow device, and a page clock that's off.
-_hash_cash_expiration = Time.MINUTE
+_HASH_CASH_EXPIRATION = Time.MINUTE
 # The pepper, nonce, time, difficulty, and quantity that start a ticket, before its solutions.
-_hash_cash_header_parts = 5
+_HASH_CASH_HEADER_PARTS = 5
 
 
 class HashCashMined(NamedTuple):
@@ -3269,10 +3271,10 @@ class HashCashMined(NamedTuple):
 
 def hash_cash_mine(
     now: int,
-    pepper: str = _hash_cash_pepper,
-    size: int = _hash_cash_size,
-    difficulty: int = _hash_cash_difficulty,
-    quantity: int = _hash_cash_quantity,
+    pepper: str = _HASH_CASH_PEPPER,
+    size: int = _HASH_CASH_NONCE_SIZE,
+    difficulty: int = _HASH_CASH_DIFFICULTY,
+    quantity: int = _HASH_CASH_QUANTITY,
 ) -> HashCashMined:
     """The page takes time to mine a valid ticket for the server, to the server's stated requirements and with a recent timestamp now."""
     nonce = Data(random=size)  # Page quickly makes its own challenge...
@@ -3319,11 +3321,11 @@ def hash_cash_validate(
     ticket: str,
     now: int,
     spent: set[str],
-    pepper: str = _hash_cash_pepper,
-    size: int = _hash_cash_size,
-    difficulty: int = _hash_cash_difficulty,
-    quantity: int = _hash_cash_quantity,
-    expiration: int = _hash_cash_expiration,
+    pepper: str = _HASH_CASH_PEPPER,
+    size: int = _HASH_CASH_NONCE_SIZE,
+    difficulty: int = _HASH_CASH_DIFFICULTY,
+    quantity: int = _HASH_CASH_QUANTITY,
+    expiration: int = _HASH_CASH_EXPIRATION,
 ) -> bool:
     """The server quickly validates a ticket against the same requirements it stated.
 
@@ -3333,10 +3335,10 @@ def hash_cash_validate(
     # Without these two, a missing time would compare as never expired.
     check_int0(expiration)
     parts = check_string(ticket).split(".")
-    if len(parts) != _hash_cash_header_parts + quantity:
+    if len(parts) != _HASH_CASH_HEADER_PARTS + quantity:
         return False  # The header, then one solution for each puzzle we asked for.
     pepper_text, nonce_text, birthday_text, difficulty_text, quantity_text = parts[
-        :_hash_cash_header_parts
+        :_HASH_CASH_HEADER_PARTS
     ]
 
     # Pepper, difficulty, and quantity must be present and correct to our specification.
@@ -3361,9 +3363,9 @@ def hash_cash_validate(
         return False  # Now from trusted server clock.
 
     # And every solution must be winning.
-    header = ".".join(parts[:_hash_cash_header_parts])
+    header = ".".join(parts[:_HASH_CASH_HEADER_PARTS])
     for puzzle in range(quantity):
-        solution = text_to_int(parts[_hash_cash_header_parts + puzzle])
+        solution = text_to_int(parts[_HASH_CASH_HEADER_PARTS + puzzle])
         if not _hash_cash_wins(header, puzzle, solution, difficulty):
             return False
     # Put the used nonce in the box 🎟️ only now, so a page can't spam the box with tickets that aren't valid.

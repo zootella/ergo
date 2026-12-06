@@ -6,7 +6,7 @@ import {createInterface} from 'node:readline'
 // run the named function with json-decoded arguments; a constant is a function with no arguments, and a dotted name like "Size.kb" reaches into a namespace of them
 export async function call(name, args) {
 	args = args.map(fromProtocol)
-	if (Object.hasOwn(adapters, name)) return toProtocol(await adapters[name](...args))
+	if (Object.hasOwn(protocol_adapters, name)) return toProtocol(await protocol_adapters[name](...args))
 	let f = ergo
 	for (let part of name.split('.')) f = f?.[part]
 	if (f == undefined) throw new Error(`unknown function: ${name}`)
@@ -14,7 +14,7 @@ export async function call(name, args) {
 }
 
 // the protocol's names for things that keep state, each answering in one call, so a vector pins them without the harness keeping an object between calls
-const adapters = {
+const protocol_adapters = {
 	// a hasher takes one argument, a list of pieces, and answers the hash of all of them fed in order
 	Sha1: pieces => fed(ergo.Sha1(), pieces),
 	Sha256: pieces => fed(ergo.Sha256(), pieces),

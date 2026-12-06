@@ -394,8 +394,8 @@ const (
 //
 // A unit only counts right after a #, so words and numbers around the tags pass through as they are: "about # days ago" says "about 3 days ago", and the d in "and" is only a letter. Only those exact spellings count, so a mix like hOURS is the tag h and then text, the way #hiring is. Whatever isn't a tag is written as it is, with no escaping and nothing refused, so a broken template writes text that's only wrong. The span is what must be right: a number of milliseconds within the integer ceiling, and anything else panics. It's an int64, so it has no fraction of a millisecond to drop, the way the editions that take a double do. A negative span says its size with a minus sign in front of everything, like "-2 hours 5 minutes", unless what it says is zero.
 
-// durationWords is each unit's words, whole and short, with the size of the unit in milliseconds, which is also how the code tells units apart; each longer word comes before its prefixes, since the first that matches wins, and a template writes each in lowercase, title case, or all capitals
-var durationWords = [...]struct {
+// durationUnits is each unit's words, whole and short, with the size of the unit in milliseconds, which is also how the code tells units apart; each longer word comes before its prefixes, since the first that matches wins, and a template writes each in lowercase, title case, or all capitals
+var durationUnits = [...]struct {
 	word string
 	unit int64
 }{
@@ -416,13 +416,13 @@ type durationTag struct {
 	digits     int
 }
 
-// durationTags finds a #, a fraction for seconds, any whitespace, and the run of english letters after them, where SayDuration looks for a unit's word;
+// durationTagPattern finds a #, a fraction for seconds, any whitespace, and the run of english letters after them, where SayDuration looks for a unit's word;
 // the whitespace is unicode's white space written out, since \s in Go's regexp is only five ascii characters
-var durationTags = regexp.MustCompile(`#(\.#{1,3})?([\t\n\v\f\r \x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}]*)([A-Za-z]*)`)
+var durationTagPattern = regexp.MustCompile(`#(\.#{1,3})?([\t\n\v\f\r \x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}]*)([A-Za-z]*)`)
 
 // durationWord is the word as written and its unit, for the unit a run of letters starts with, spelled exactly in lowercase, title case, or all capitals, like days, Days, or DAYS, trying each longer word before its prefixes, or false
 func durationWord(letters string) (string, int64, bool) {
-	for _, w := range durationWords {
+	for _, w := range durationUnits {
 		title := strings.ToUpper(w.word[:1]) + w.word[1:]
 		for _, spelling := range []string{w.word, title, strings.ToUpper(w.word)} {
 			if strings.HasPrefix(letters, spelling) {
@@ -441,7 +441,7 @@ func SayDuration(span int64, template string) string {
 	var texts []string // the text before each tag, and then the text after the last one
 	var tags []durationTag
 	at := 0 // where the text not yet cut begins
-	for _, m := range durationTags.FindAllStringSubmatchIndex(template, -1) {
+	for _, m := range durationTagPattern.FindAllStringSubmatchIndex(template, -1) {
 		// m holds the start and end of the whole match, and then of each group: the fraction, the whitespace, and the letters
 		word, unit, ok := durationWord(template[m[6]:m[7]])
 		if !ok {
@@ -597,7 +597,7 @@ func SayTimeRace(span int64) string {
 //
 // Every function that takes a tick panics on a number that isn't one, because a caller handing it one has a bug. A number from outside, like a system clock or a file's modified time, isn't the caller's to vouch for, so IsTick asks about it first, and asking never panics; once IsTick says yes, nothing here panics on that tick. CheckTick is the guard that enforces the same answer, and it's the gate every function here goes through.
 
-const lastTick = 253402300799999 // the last millisecond of 9999, which keeps a year at four digits in every edition
+const tickMax = 253402300799999 // the last millisecond of 9999, which keeps a year at four digits in every edition
 
 // monthNames and dayNames are the months of the year and the days of the week, whole and in title case the way a sentence writes them, so a caller clips and then needs only strings.ToUpper or strings.ToLower for the other two cases; in english, each short name is the first three letters, like "Aug" and "Thu", which the short form and SayTick both clip out
 var monthNames = [12]string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
@@ -622,7 +622,7 @@ type parts struct{ y, m, d, h, i, ms int }
 
 // IsTick is true if t is a tick, zero through the last millisecond of 9999. It never panics, so a number from outside, like a clock or a file's modified time, can be asked about before it's handed to a function that takes a tick.
 func IsTick(t int64) bool {
-	return 0 <= t && t <= lastTick
+	return 0 <= t && t <= tickMax
 }
 
 // CheckTick is a guard: it passes a tick through, or panics because the caller handed it something that isn't one, which is a bug in the caller, not an ordinary answer to handle. Ask IsTick first about a number from outside.
@@ -646,7 +646,7 @@ func joinTick(p parts) (int64, bool) {
 	}
 	u := time.Date(p.y, time.Month(p.m), p.d, p.h, p.i, 0, 0, time.UTC) // a day past the month's end rolls into the next month, and the round trip in the reader catches that
 	t := u.UnixMilli() + int64(p.ms)
-	return t, 0 <= t && t <= lastTick
+	return t, 0 <= t && t <= tickMax
 }
 
 // numerals is the number a text of numerals 0 through 9 names, or false if it's blank, has anything else in it, or is too long for an int
@@ -794,13 +794,13 @@ func parseText(s string) (int64, bool) {
 //
 // Some things are left out on purpose. There's no reader, since the two forms above are for reading. There's no two-digit year. There are no time zones: SayTick writes the fields of the tick it's given as they fall in UTC, and works the same for a moment anywhere on earth. Keep times in UTC, and if a person should see their own wall clock, shift the tick by their offset at the very end, just before saying it. And there's no localization: the names are English, the same everywhere, and a page that wants its reader's language can hand the tick to the browser's Intl.
 
-// sayTags is every tag, each longer one before its prefixes, since alternation takes the first that matches at a position rather than the longest
-var sayTags = regexp.MustCompile(`YYYY|MMMM|Mmmm|mmmm|MMM|Mmm|mmm|MM|M|DDDD|Dddd|dddd|DDD|Ddd|ddd|DD|D|hh12|hh24|h12|h24|mm|ss|ttt|tt|t|AA|aa|A|a`)
+// sayTagPattern matches every tag, each longer one before its prefixes, since alternation takes the first that matches at a position rather than the longest
+var sayTagPattern = regexp.MustCompile(`YYYY|MMMM|Mmmm|mmmm|MMM|Mmm|mmm|MM|M|DDDD|Dddd|dddd|DDD|Ddd|ddd|DD|D|hh12|hh24|h12|h24|mm|ss|ttt|tt|t|AA|aa|A|a`)
 
 // SayTick writes tick t for a person to read, in the shape a template of tags describes, like "Mmm D, YYYY" for "Aug 6, 2026"; one way, with no reader. It panics if t isn't a tick, which is a bug in the caller; ask IsTick first about a number from outside.
 func SayTick(t int64, template string) string {
 	u := time.UnixMilli(CheckTick(t)).UTC()
-	return sayTags.ReplaceAllStringFunc(template, func(tag string) string { return sayTag(u, tag) }) // one pass over the template; each value goes to the output and is never read again
+	return sayTagPattern.ReplaceAllStringFunc(template, func(tag string) string { return sayTag(u, tag) }) // one pass over the template; each value goes to the output and is never read again
 }
 
 // sayTag is the text for one tag, from the moment in u as it falls in utc
@@ -1065,7 +1065,7 @@ var base32Encoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 // Why so many different encoding formats? base16 is good because it's simple, standard, and you can see the bytes. base32 is shorter, double-clickable, and always the same length, good for storing hash values in the database. base62 is shorter and double-clickable, good for bytes in the query string of api calls and the location bar the user might see. base64 is about the same length, standard, but not double-clickable, included here for completeness.
 
 // narrow characters in popular spots, for data
-const alphabet62Stream = "1023456789ABCDEFIGHJKLMNOPQRSTUVjWXYZabcdefghkmnlopqrstuvwxyzi"
+const base62StreamAlphabet = "1023456789ABCDEFIGHJKLMNOPQRSTUVjWXYZabcdefghkmnlopqrstuvwxyzi"
 
 //                        ^               ^               ^               ^            ^
 //                        1               I               j               l            i  moved characters
@@ -1094,10 +1094,10 @@ func bytesToBase62(a []byte) string {
 
 		// describe the 6 bits with a numeral or letter, 111100 is 60, if 61 move forward 4, not 6
 		if code < 61 {
-			s.WriteByte(alphabet62Stream[code]) // 000000 0 through 111100 60 append character at that index
+			s.WriteByte(base62StreamAlphabet[code]) // 000000 0 through 111100 60 append character at that index
 			i += 6
 		} else {
-			s.WriteByte(alphabet62Stream[61]) // 111101 61, 111110 62, and 111111 63 append 'i' and move past '1111'
+			s.WriteByte(base62StreamAlphabet[61]) // 111101 61, 111110 62, and 111111 63 append 'i' and move past '1111'
 			i += 4
 		}
 	}
@@ -1110,7 +1110,7 @@ func base62ToBytes(s string) ([]byte, error) {
 	var hold uint32     // a place to hold bits from several characters until we have 8 and can write a byte
 	bits := 0           // the number of bits stored in the right side of hold right now
 	for i := range len(s) {
-		code := strings.IndexByte(alphabet62Stream, s[i])
+		code := strings.IndexByte(base62StreamAlphabet, s[i])
 		if code < 0 {
 			return nil, fmt.Errorf("ergo: not base62: %q", s)
 		}
@@ -1134,19 +1134,19 @@ func base62ToBytes(s string) ([]byte, error) {
 }
 
 // Ascii order, for integers, below.
-const alphabet62Int = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+const base62IntAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 // IntToBase62 expresses integers the user may see, like a tick count in the location bar, in base62. It panics if i isn't an integer zero or more, a bug in the caller; ask IsInt0 first about a number from outside.
 func IntToBase62(i int64) string {
 	CheckInt0(i)
 	if i == 0 {
-		return alphabet62Int[:1]
+		return base62IntAlphabet[:1]
 	}
 	remaining := i
 	s := ""
 	for remaining > 0 { // Loop until there's no quantity remaining to encode.
-		s = string(alphabet62Int[remaining%62]) + s // Prefix s with the character the distance into alphabet of the base62 remainder.
-		remaining /= 62                             // Move 62x larger.
+		s = string(base62IntAlphabet[remaining%62]) + s // Prefix s with the character the distance into alphabet of the base62 remainder.
+		remaining /= 62                                 // Move 62x larger.
 	}
 	return s
 }
@@ -1156,7 +1156,7 @@ func Base62ToInt(s string) (int64, error) {
 	refused := fmt.Errorf("ergo: not an integer in base62: %q", s)
 	var i int64
 	for sIndex := range len(s) {
-		digit := strings.IndexByte(alphabet62Int, s[sIndex])
+		digit := strings.IndexByte(base62IntAlphabet, s[sIndex])
 		if digit < 0 || i > intCeiling/62 {
 			return 0, refused // A character outside the alphabet, or more of them than an integer holds, which would carry an int64 past its own end.
 		}
