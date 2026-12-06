@@ -1925,6 +1925,12 @@ describe.skipIf(!javascript_chosen)('hash cash', () => {
 		expect(await hashCashValidate({ticket: ticket.replace('.114.65.', '.115.65.'), now, spent: spent2, ...settings}))
 			.toBe(false)
 		expect(spent2.size).toBe(0) // and a ticket that fails leaves nothing behind
+		let spent3 = new Set() // The same ticket arrives twice at once, both checks under way before either finishes.
+		let both = await Promise.all([
+			hashCashValidate({ticket, now, spent: spent3, ...settings}),
+			hashCashValidate({ticket, now, spent: spent3, ...settings}),
+		])
+		expect(both.filter(Boolean).length).toBe(1) // And it's still spent only once.
 
 		await expect(hashCashValidate({ticket, spent: new Set(), ...settings})).rejects.toThrow() // the time is required, since a missing one would compare as never expired
 	})

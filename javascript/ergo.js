@@ -2580,7 +2580,7 @@ export async function totpIdentifier({secret}) {
 	return _prefix2(await sha256(Data({text: _checkData(secret).base32()})))
 }
 
-// Determine if a code is valid for a secret at the time now, a tick from a trusted clock.
+// Determine if a code is valid for a secret at the time now, a tick from a trusted clock. It remembers nothing, so two rules are the caller's to keep: limit how many guesses a secret gets, and refuse a code it has already accepted for as long as that code stays valid, three periods with a window of 1.
 export async function totpValidate({secret, code, now}) {
 	checkTick(now)
 	if (!isTotpCode(code)) return false // A code that isn't six numerals in a string is just wrong.
@@ -2632,6 +2632,8 @@ A ticket here holds a bucket of puzzles rather than one. A single hard puzzle is
 More puzzles make the time steadier but the ticket longer, and the gain runs out: the spread shrinks with the square root of how many puzzles there are. The defaults below are 20 puzzles of 14 bits each. On an Apple M2, which is about as fast as a recent phone, that takes four or five seconds most of the time, and nearly always between two and a half and six. Twenty fits in a handful, leaves each puzzle real work, about sixteen thousand tries, and takes away the page that waits half a minute.
 
 All the puzzles in a ticket share one header, the settings they were mined to, a random nonce the page makes up, and the time the page says it is. Each puzzle is that header, then the puzzle's number, then the solution, so a solution can't be moved to another place in the ticket or to another ticket. The ticket is the header and then every solution, all separated by periods.
+
+The server keeps a box of the nonces of the tickets it has accepted, and hands it to each check, so a ticket is spent once. Nothing here remembers anything between calls, so the box is the caller's, to keep wherever it keeps things, and to empty: a ticket is refused once its time is further from the server's clock than the expiration, so a nonce can be forgotten two expirations after its ticket was accepted.
 
 What this does not do is tell a person from a machine. Code written for the purpose hashes far faster than a page can. Hash cash puts a price on bulk abuse; it doesn't stop a determined attacker.
 */
@@ -2721,6 +2723,7 @@ export async function hashCashValidate({
 		let solution = textToInt(parts[hash_cash_header_parts + puzzle])
 		if (!(await _hashCashWins({header, puzzle, solution, difficulty}))) return false
 	}
+	if (spent.has(nonceText)) return false // Ask again, since we awaited above, and the same ticket may have been accepted in the meantime.
 	spent.add(nonceText) // Put the used nonce in the box 🎟️ only now, so a page can't spam the box with tickets that aren't valid.
 	return true
 }

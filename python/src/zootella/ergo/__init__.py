@@ -3196,7 +3196,7 @@ def totp_identifier(secret: Data) -> str:
 
 
 def totp_validate(secret: Data, code: str, now: int) -> bool:
-    """Determine if a code is valid for a secret at the time now, a tick from a trusted clock."""
+    """Determine if a code is valid for a secret at the time now, a tick from a trusted clock. It remembers nothing, so two rules are the caller's to keep: limit how many guesses a secret gets, and refuse a code it has already accepted for as long as that code stays valid, three periods with a window of 1."""
     check_tick(now)
     if not is_totp_code(code):
         return False  # A code that isn't six numerals in a string is just wrong.
@@ -3246,6 +3246,8 @@ def totp_generate(secret: Data, now: int) -> str:
 # More puzzles make the time steadier but the ticket longer, and the gain runs out: the spread shrinks with the square root of how many puzzles there are. The defaults below are 20 puzzles of 14 bits each. On an Apple M2, which is about as fast as a recent phone, that takes four or five seconds most of the time in JavaScript, and nearly always between two and a half and six. Twenty fits in a handful, leaves each puzzle real work, about sixteen thousand tries, and takes away the page that waits half a minute.
 #
 # All the puzzles in a ticket share one header, the settings they were mined to, a random nonce the page makes up, and the time the page says it is. Each puzzle is that header, then the puzzle's number, then the solution, so a solution can't be moved to another place in the ticket or to another ticket. The ticket is the header and then every solution, all separated by periods.
+#
+# The server keeps a box of the nonces of the tickets it has accepted, and hands it to each check, so a ticket is spent once. Nothing here remembers anything between calls, so the box is the caller's, to keep wherever it keeps things, and to empty: a ticket is refused once its time is further from the server's clock than the expiration, so a nonce can be forgotten two expirations after its ticket was accepted.
 #
 # What this does not do is tell a person from a machine. Code written for the purpose hashes far faster than a page can. Hash cash puts a price on bulk abuse; it doesn't stop a determined attacker.
 
