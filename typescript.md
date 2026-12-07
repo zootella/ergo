@@ -15,7 +15,7 @@ The types in question were four:
 - **Min0**: an Int that's zero or more, like a count.
 - **Min1**: an Int that's one or more, like a quantity someone asked for.
 
-Min0 and Min1 are icarus's `minInt(i, m)` given names. ergo split that function into isInt and an inline `n >= 0` (icarus-migration.md has the change), and the brands would bring the minimum back as two named kinds of value.
+Min0 and Min1 are icarus's `minInt(i, m)` given names. ergo split that function into isInt and an inline `n >= 0`, and the brands would bring the minimum back as two named kinds of value.
 
 The motivation is the guard pattern in quad-style.md, as it lives in the application ergo grew out of. A Nuxt endpoint receives a post from a page and runs a first sanity check on what arrived. That check doesn't prove the request makes sense for this user and this state; more specific checks come later. But it catches mistakes, and it's the first line of defense against abuse. So the tops of functions at the boundaries are lined with guards: checkText appears more than fifty times in the application, and its check functions together about 130 times. The wish was to mark a parameter as Text instead. The value would get checked once, where it arrives, and every function past that point would know without asking again.
 
