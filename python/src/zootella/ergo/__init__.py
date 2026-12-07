@@ -2988,7 +2988,7 @@ def curve_sign(key: Data, message_data: Data) -> Data:
 
 
 def curve_verify(key: Data, signature_data: Data, message_data: Data) -> bool:
-    """Verify a signature with a public key, returns boolean."""
+    """Verify a signature with a public key, returns boolean. Every signature has a mirror that also verifies: the same first number, and the second subtracted from the curve's order. So one signing can show up as two different signatures, and a signature is no good as an identifier."""
     public_key = _curve_import_public(key)
     signature = _check_data(signature_data).array()
     message = _check_data(message_data).array()

@@ -3892,7 +3892,7 @@ pub fn curve_sign(key: &Data, message_data: &Data) -> Result<Data, CurveError> {
     Ok(Data::from_array(&signature.to_bytes()))
 }
 
-/// Verify a signature with a public key, returns boolean, or a [`CurveError`] because the key isn't a public key. A signature that's wrong, or isn't a signature at all, is false, never an error.
+/// Verify a signature with a public key, returns boolean, or a [`CurveError`] because the key isn't a public key. A signature that's wrong, or isn't a signature at all, is false, never an error. Every signature has a mirror that also verifies: the same first number, and the second subtracted from the curve's order. So one signing can show up as two different signatures, and a signature is no good as an identifier.
 pub fn curve_verify(
     key: &Data,
     signature_data: &Data,

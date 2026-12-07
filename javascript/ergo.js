@@ -2449,7 +2449,7 @@ export async function curveSign(key, messageData) {
 	let message = _checkData(messageData).array()
 	return Data({buffer: await crypto.subtle.sign({name: 'ECDSA', hash: {name: 'SHA-256'}}, privateKey, message)})
 }
-// Verify a signature with a public key, returns boolean.
+// Verify a signature with a public key, returns boolean. Every signature has a mirror that also verifies: the same first number, and the second subtracted from the curve's order. So one signing can show up as two different signatures, and a signature is no good as an identifier.
 export async function curveVerify(key, signatureData, messageData) {
 	let publicKey = await _curveImportPublic(key, 'ECDSA', ['verify'])
 	let signature = _checkData(signatureData).array()

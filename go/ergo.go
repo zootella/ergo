@@ -2744,7 +2744,7 @@ func CurveSign(key, messageData Data) (Data, error) {
 	return Data{signature}, nil
 }
 
-// CurveVerify verifies a signature with a public key, returns boolean, or an error because the key isn't a public key. A signature that's the wrong size, or holds a number out of range, is false, not an error.
+// CurveVerify verifies a signature with a public key, returns boolean, or an error because the key isn't a public key. A signature that's the wrong size, or holds a number out of range, is false, not an error. Every signature has a mirror that also verifies: the same first number, and the second subtracted from the curve's order. So one signing can show up as two different signatures, and a signature is no good as an identifier.
 func CurveVerify(key, signatureData, messageData Data) (bool, error) {
 	publicKey, err := curveImportPublic(key)
 	if err != nil {
