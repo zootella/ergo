@@ -2587,7 +2587,7 @@ export async function totpValidate({secret, code, now}) {
 	for (let i = -totp_constants.window; i <= totp_constants.window; i++) {
 		// Our window is 1, so we'll loop 3 times.
 		let t = now + i * totp_constants.period * Time.second
-		if (t < 0) continue // In the first seconds of 1970 there's no period before this one.
+		if (!isTick(t)) continue // In the first seconds of 1970 there's no period before this one, and in the last of 9999 none after.
 		let correct = await totpGenerate({secret, now: t})
 		if (code == correct) return true
 	}

@@ -3203,8 +3203,9 @@ def totp_validate(secret: Data, code: str, now: int) -> bool:
     for i in range(-TotpConstants.WINDOW, TotpConstants.WINDOW + 1):
         # Our window is 1, so we'll loop 3 times.
         t = now + i * TotpConstants.PERIOD * Time.SECOND
-        if t < 0:
-            continue  # In the first seconds of 1970 there's no period before this one.
+        if not is_tick(t):
+            # In the first seconds of 1970 there's no period before this one, and in the last of 9999 none after.
+            continue
         correct = totp_generate(secret, t)
         if code == correct:
             return True

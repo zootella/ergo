@@ -4139,8 +4139,8 @@ pub fn totp_validate(secret: &Data, code: &str, now: i64) -> bool {
     for i in -totp_constants::WINDOW..=totp_constants::WINDOW {
         // Our window is 1, so we'll loop 3 times.
         let t = now + i * totp_constants::PERIOD * time::SECOND;
-        if t < 0 {
-            continue; // In the first seconds of 1970 there's no period before this one.
+        if !is_tick(t) {
+            continue; // In the first seconds of 1970 there's no period before this one, and in the last of 9999 none after.
         }
         let correct = totp_generate(secret, t);
         if code == correct {

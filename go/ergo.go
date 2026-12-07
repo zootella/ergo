@@ -2969,8 +2969,8 @@ func TOTPValidate(secret Data, code string, now int64) bool {
 	}
 	for i := int64(-TOTPWindow); i <= TOTPWindow; i++ { // Our window is 1, so we'll loop 3 times.
 		t := now + i*TOTPPeriod*Second
-		if t < 0 {
-			continue // In the first seconds of 1970 there's no period before this one.
+		if !IsTick(t) {
+			continue // In the first seconds of 1970 there's no period before this one, and in the last of 9999 none after.
 		}
 		correct := TOTPGenerate(secret, t)
 		if code == correct {
